@@ -13,7 +13,15 @@ npm install -g @mingledev/mingle
 mingle-install install
 ```
 
-The first npm release supports Windows x64 and x64 Linux on Debian, Ubuntu, Arch and their derivatives. On Windows, follow the installer prompts. On Linux, confirm the installation in your package manager when prompted. Use `mingle-install install --download-only` to save and verify the native installer without opening it. Mingle runtime data is managed by the installed desktop application.
+The installer requires Node.js 22 or later and supports Windows x64 and x64 Linux on Debian, Ubuntu, Arch and their compatible derivatives. On Windows, follow the installer prompts. On Linux, confirm the installation in your package manager when prompted.
+
+To save a verified installer for later, run:
+
+```sh
+npx @mingledev/mingle install --download-only
+```
+
+The command prints the full path to the installer. Copy it out of the temporary directory if you want to keep it. Mingle runtime data is managed by the installed desktop application.
 
 ## Maintainers
 
