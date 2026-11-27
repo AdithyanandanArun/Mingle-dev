@@ -71,7 +71,15 @@ Mingle brings that work into a desktop workspace. Start with one agent, add othe
 
 Mingle 0.1.6 and later check npm for new versions and show an update notice. To check manually, open **Settings → General → Mingle updates** and select **Check for updates**.
 
-On supported Debian/Ubuntu and Arch desktop package installs, select **Update** and approve the system prompt if asked. Select **Restart** when the update is ready. You can also upgrade by running the npm installer again on a supported platform or by downloading the latest installer or archive. Upgrades retain your workspace data. [GitHub release downloads](https://github.com/AdithyanandanArun/Mingle-dev/releases/latest)
+On supported Debian/Ubuntu and Arch desktop package installs, select **Update** and approve the system prompt if asked. Select **Restart** when the update is ready. If you dismissed the restart notice, return to **Settings → General → Mingle updates** to restart.
+
+If you installed through npm, request the latest installer explicitly:
+
+```sh
+npx @mingledev/mingle@latest install
+```
+
+For direct downloads, use the latest package for your platform and follow [manual installation](#manual-installation). Quit and reopen Mingle after an external update to load the new version. Upgrades retain your workspace data.
 
 ### Provider setup
 
