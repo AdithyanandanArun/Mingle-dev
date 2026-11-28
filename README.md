@@ -114,7 +114,28 @@ Mingle is under active development. Provider support differs, distributed featur
 
 ## Manual installation
 
-Download the package and its `.sha256` file from the [latest GitHub release](https://github.com/AdithyanandanArun/Mingle-dev/releases/latest). Compare the package’s SHA-256 with the published checksum before installing.
+Download the package and its matching `.sha256` file from the [latest GitHub release](https://github.com/AdithyanandanArun/Mingle-dev/releases/latest). Save both files in the same folder.
+
+<details>
+<summary>Verify the download</summary>
+
+Open a terminal in the download folder and replace the example filename with the one you downloaded.
+
+**Linux** checks the package against its checksum file.
+
+```sh
+sha256sum --check ./mingle-package.sha256
+```
+
+**Windows PowerShell** prints the installer’s hash. Compare it with the first value in the matching `.sha256` file. The letter case can differ.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\mingle-setup.exe
+```
+
+If the hashes differ, download the package again before running it.
+
+</details>
 
 | Platform | Package and installation |
 | --- | --- |
