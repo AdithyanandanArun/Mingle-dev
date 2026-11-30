@@ -45,11 +45,17 @@ pnpm desktop
 
 ## Configure a provider and start a session
 
+For a first look, open the **Example** workspace. It loads sample files and idle sessions without starting an agent. Sending a message there starts a real provider run and uses your configured account’s quota.
+
+For your own project, follow these steps:
+
 1. Open **Settings → Providers**. Install and authenticate the provider runtime on the same computer and as the same OS user that runs Mingle. Use **Re-check** to inspect actual availability and errors.
 2. For Codex, use the separately installed CLI and `codex login`. For Claude Code, use `claude auth login`. For OpenCode, use its provider login flow, `opencode providers login`. Antigravity has an explicit runtime installer and Google sign-in under Providers. See the [provider guide](README.md#provider-setup) for supported modes and differences.
-3. Add an existing Git project with at least one commit. Configure its Git user identity before asking an agent to commit. The clearly labeled example workspace is available for exploration and starts no model calls.
+3. Add an existing Git project with at least one commit. Configure its Git user identity before asking an agent to commit.
 4. Create a session and select its provider, model, reasoning effort and permissions. Start with **Supervised** to review tool requests. Sessions use isolated Git worktrees by default; those separate edits but are not OS sandboxes.
-5. Send a task with a clear expected result. This starts a real provider run and uses that provider's account/quota. Review proposed changes and checks before committing, pushing or merging.
+5. Send a task with a clear expected result. Review the agent’s proposed changes and checks before committing, pushing or merging.
+
+If a provider is installed but still unavailable, check its status in **Settings → Providers**. Sign in with that provider’s own tool as the same OS user, then select **Re-check**. A Mingle account is only needed for account features such as collaboration.
 
 Use **Add agent** for local Cowork or orchestrated groups. Review each member's provider, model, permissions and workspace before sending work. Creating a group alone starts no inference. See [group sessions](docs/group-sessions.md).
 
