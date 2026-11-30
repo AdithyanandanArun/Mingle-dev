@@ -105,6 +105,7 @@ export function App() {
   const boot = useMingle((s) => s.boot);
   const view = useMingle((s) => s.view);
   const theme = useMingle((s) => s.boot?.settings.theme ?? 'dark');
+  const fontSize = useMingle((s) => s.boot?.settings.fontSize ?? 14);
   const sidebarOpen = useMingle((s) => s.sidebarOpen);
   const activeProjectId = useMingle((s) => s.activeProjectId);
   const previousView = useRef(view);
@@ -176,6 +177,7 @@ export function App() {
     if (joinSuspended && view !== 'settings') setJoinSuspended(false);
   }, [joinSuspended, view]);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { document.documentElement.style.setProperty('--font-scale', String(fontSize / 14)); }, [fontSize]);
   useEffect(() => {
     if (view === 'settings') document.getElementById('settings-title')?.focus({ preventScroll: true });
     else if (previousView.current === 'settings') {
