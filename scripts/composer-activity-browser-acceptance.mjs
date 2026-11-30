@@ -261,7 +261,7 @@ try {
     await first.hover();
     await hint.getByText('Example first response').waitFor();
     assert.equal(await first.locator('span').evaluate((el) => getComputedStyle(el).transform), 'matrix(2.4, 0, 0, 1, 0, 0)', 'hovered marker expands');
-    assert.equal(await hint.evaluate((el) => getComputedStyle(el).transitionDuration), '0s', 'reduced motion disables preview animation');
+    assert.equal(await hint.evaluate((el) => getComputedStyle(el).transitionProperty), 'none', 'reduced motion disables preview animation');
     await first.focus();
     await first.press('ArrowDown');
     assert.equal(await second.evaluate((el) => el === document.activeElement), true, 'arrow navigation moves focus');
