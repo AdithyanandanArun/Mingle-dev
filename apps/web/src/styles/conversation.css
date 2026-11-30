@@ -1,7 +1,11 @@
-/* Conversation layout: quiet surface, shared reading width, and no repeated provider chrome. */
+/* Keep the tools, transcript and composer aligned to the same reading column. */
+.chat {
+  --conversation-width: 824px;
+  --conversation-gutter: 28px;
+}
 .chat__inner {
-  width: min(824px, 100%);
-  padding: 36px 28px 24px;
+  width: min(var(--conversation-width, 824px), 100%);
+  padding: 24px var(--conversation-gutter, 28px) 20px;
   gap: 30px;
 }
 
@@ -12,8 +16,14 @@
  * selection, or when find-in-page needs it. `auto` remembers each row's last rendered height, so only rows that
  * were never shown use these estimates.
  */
-.chat__inner--history > .msg--user { content-visibility: auto; contain-intrinsic-block-size: auto 64px; }
-.chat__inner--history > .msg--assistant { content-visibility: auto; contain-intrinsic-block-size: auto 180px; }
+.chat__inner--history {
+  align-content: start;
+  gap: 14px;
+}
+
+.chat__tools + .chat__history .chat__inner--history { padding-top: 10px; }
+.chat__inner--history > .msg--user { content-visibility: auto; contain-intrinsic-block-size: auto 64px; margin-block-start: 6px; }
+.chat__inner--history > .msg--assistant { content-visibility: auto; contain-intrinsic-block-size: auto 84px; }
 
 .history-control { display: grid; justify-items: center; gap: 8px; }
 .history-note { margin: 0; color: var(--fg-3); font-size: var(--text-xs); line-height: 1.5; text-align: center; }
@@ -58,6 +68,20 @@
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
+
+.msg__content .md > :last-child { margin-bottom: 0; }
+
+.msg__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+  margin-top: 3px;
+}
+
+.msg__footer .msg__time,
+.msg__footer .msg__quote-action { margin-top: 0; }
+.msg__footer .msg__quote-action { padding-block: 2px; line-height: 1.3; }
 
 .msg__content a { color: var(--selection-fg); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .msg__content.is-live .md > :last-child::after { background: var(--fg-1); }
@@ -113,8 +137,8 @@
 .conversation-detail--system .conversation-detail__body { max-height: 240px; }
 
 .composer-wrap {
-  width: min(824px, 100%);
-  padding: 8px 28px 14px;
+  width: min(var(--conversation-width, 824px), 100%);
+  padding: 8px var(--conversation-gutter, 28px) 14px;
 }
 
 .chat--new > .chat__history { flex: 0 1 auto; margin-block-start: auto; }
@@ -328,7 +352,8 @@
 }
 
 @media (max-width: 899px) {
-  .chat__inner { padding: 28px 16px 20px; gap: 26px; }
+  .chat { --conversation-gutter: 16px; }
+  .chat__inner { padding: 20px var(--conversation-gutter, 16px) 16px; }
   .msg__bubble { max-width: 88%; }
-  .composer-wrap { padding: 6px 12px 15px; }
+  .composer-wrap { padding-block: 6px 15px; }
 }

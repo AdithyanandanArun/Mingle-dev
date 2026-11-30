@@ -52,7 +52,10 @@ try {
   const card = (id) => page.locator(`section.run-review[data-run-id="${id}"]`);
   const details = (id) => card(id).locator('details.run-review__details');
   const evidenceDetails = (id) => details(id).locator('details.run-review__evidence');
-  const openDetails = async (id) => { await evidenceDetails(id).locator('> summary').click(); await page.waitForFunction((i) => document.querySelector(`section.run-review[data-run-id="${i}"] details.run-review__evidence`).open, id); };
+  const openReview = async (id) => {
+    if (!(await details(id).evaluate((el) => el.open))) await details(id).locator('> summary').click();
+  };
+  const openDetails = async (id) => { await openReview(id); await evidenceDetails(id).locator('> summary').click(); await page.waitForFunction((i) => document.querySelector(`section.run-review[data-run-id="${i}"] details.run-review__evidence`).open, id); };
   const closeDetails = async (id) => { await evidenceDetails(id).locator('> summary').click(); await page.waitForFunction((i) => !document.querySelector(`section.run-review[data-run-id="${i}"] details.run-review__evidence`).open, id); };
   const summaryOf = async (id) => (await details(id).locator('> summary').innerText()).replace(/\s+/g, ' ').trim();
   const group = (id, label) => card(id).locator('div.run-review__group', { has: page.locator('p.run-review__label', { hasText: new RegExp(`^${label}$`) }) });
@@ -91,10 +94,11 @@ try {
     report.requestsAtMount = log.length;
   });
 
-  await test('basic review opens by default with changes and command aggregates visible while detailed evidence stays closed', async () => {
+  await test('routine reviews start collapsed and retain access to recorded changes and commands', async () => {
     await fresh();
     const review = card('run-ok');
-    assert.equal(await details('run-ok').evaluate((el) => el.open), true, 'outer review starts open');
+    assert.equal(await details('run-ok').evaluate((el) => el.open), false, 'routine reviews start collapsed');
+    await openReview('run-ok');
     assert.equal(await evidenceDetails('run-ok').count(), 1);
     assert.equal(await evidenceDetails('run-ok').evaluate((el) => el.open), false, 'Review details starts closed');
     await review.getByText('Recorded by Mingle', { exact: true }).waitFor();
@@ -111,6 +115,7 @@ try {
     const latest = card('run-latest');
     assert.equal((await latest.locator('.run-review__status').innerText()).trim(), 'Provider turn completed');
     assert.match(await summaryOf('run-latest'), /^Turn review Provider turn completed 1 changed file · 1 command · 1\/1 steps reported done$/);
+    await openReview('run-latest');
     assert.equal(await group('run-latest', 'Recorded by Mingle').isVisible(), true);
     await openDetails('run-latest');
     assert.match(await group('run-latest', 'Reported by the agent').innerText(), /1 of 1 steps marked complete/);
@@ -124,7 +129,8 @@ try {
     assert.match(await summaryOf('run-ok'), /2 changed files · 4 commands · 1\/3 steps reported done/);
     await openDetails('run-ok');
     await page.waitForFunction(() => document.querySelectorAll('section[data-run-id="run-ok"] .run-review__list[aria-label="Commands recorded for this turn"] li').length === 4);
-    assert.equal((await reviews('run-ok')).length, 0, 'complete command rows already present in the run snapshot need no evidence fetch');
+    await page.waitForFunction(() => window.__review.log().some((entry) => entry.kind === 'review' && entry.id === 'run-ok'));
+    assert.equal((await reviews('run-ok')).length, 1, 'the evidence fetch starts only after opening the older review’s details');
     assert.deepEqual(await outcomes('run-ok'), ['exit 0 · 1.2 s', 'exit 0 · 1.2 s', 'failed · exit 2 · 1.2 s', 'no exit code recorded · 1.2 s']);
     assert.equal(await card('run-ok').locator('.run-review__list[aria-label="Commands recorded for this turn"] li.is-bad').count(), 1, 'only the recorded command failure is highlighted');
     const text = await card('run-ok').innerText();
@@ -170,6 +176,7 @@ try {
     await fresh();
     assert.equal(await card('run-nocalls').locator('.run-review__body').count(), 0);
     assert.equal(await group('run-nocalls', 'Reported by the agent').count(), 0);
+    await openReview('run-nocalls');
     assert.equal(await card('run-nocalls').getByRole('button', { name: 'Review changes' }).count(), 1);
   });
 
@@ -251,7 +258,9 @@ try {
   await test('keyboard: details open and close with Enter and Space and show a visible focus ring', async () => {
     await fresh();
     await settle();
+    await openReview('run-partial');
     const summary = evidenceDetails('run-partial').locator('> summary');
+    await page.keyboard.press('Tab');
     await summary.focus();
     assert.notEqual(await summary.evaluate((el) => getComputedStyle(el).outlineStyle), 'none', 'focus is visible');
     await page.keyboard.press('Enter');

@@ -66,7 +66,7 @@ const FAILURE_KIND: Record<string, string> = {
 export function RunReview({ block }: { block: RunBlock }) {
   const { run, calls, hints, latest } = block;
   const ids = { recorded: useId(), agent: useId() };
-  const [basicOpen, setBasicOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = useState(() => latest && (run.status !== 'completed' || hints.goalTurn));
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   // The basic review uses the snapshot. Older runs fetch full evidence when its disclosure opens.
   const { state, retry } = useRunReviewEvidence(run, calls, latest || hints.goalTurn || (basicOpen && evidenceOpen));

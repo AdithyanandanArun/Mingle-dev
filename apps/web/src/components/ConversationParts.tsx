@@ -131,12 +131,14 @@ export const MessageRow = memo(function MessageRow({ m, provider, speaker, onAsk
       <div className="msg__main">
         {speaker ? <SpeakerLabel speaker={speaker} provider={provider} identityKey={speaker.sessionId} /> : <span className="sr-only">Assistant</span>}
         <div className={cx('msg__content', m.live && 'is-live')}><Markdown text={m.content || '…'} /></div>
-        {onAskAboutThis && !m.live && m.sessionId ? <button type="button" className="msg__quote-action" onMouseDown={(event) => event.preventDefault()} onClick={() => {
-          const quote = quoteFromSelection({ id: m.id, sessionId: m.sessionId!, content: m.content });
-          if (quote) onAskAboutThis(quote);
-        }}><Quote size={12} aria-hidden="true" /> Ask about this</button> : null}
         <ContextReferenceChips refs={m.contextRefs ?? []} />
-        {m.createdAt ? <time className="msg__time" dateTime={m.createdAt} title={clockTime(m.createdAt)}>{clockTime(m.createdAt)}</time> : null}
+        {(onAskAboutThis && !m.live && m.sessionId) || m.createdAt ? <div className="msg__footer">
+          {onAskAboutThis && !m.live && m.sessionId ? <button type="button" className="msg__quote-action" onMouseDown={(event) => event.preventDefault()} onClick={() => {
+            const quote = quoteFromSelection({ id: m.id, sessionId: m.sessionId!, content: m.content });
+            if (quote) onAskAboutThis(quote);
+          }}><Quote size={12} aria-hidden="true" /> Ask about this</button> : null}
+          {m.createdAt ? <time className="msg__time" dateTime={m.createdAt} title={clockTime(m.createdAt)}>{clockTime(m.createdAt)}</time> : null}
+        </div> : null}
       </div>
     </article>
   );
