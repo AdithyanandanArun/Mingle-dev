@@ -104,6 +104,12 @@ pnpm smoke
 
 These are the normal [Validate workflow](.github/workflows/ci.yml) checks. Automated checks do not run paid model tasks. The smoke harness uses disposable data and exercises real local HTTP/WebSocket, terminal, Git and restart behavior.
 
+For a change limited to the server’s application-update check, you can iterate on its focused test before running the full suite:
+
+```sh
+pnpm --filter @mingle/server test src/app-update.test.ts
+```
+
 For distributed UI changes, also run:
 
 ```sh
