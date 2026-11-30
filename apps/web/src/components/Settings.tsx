@@ -122,10 +122,11 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
     <div className="settings-page__inner">
       <header className="settings-page__head"><div><h1 id="settings-title" tabIndex={-1}>Settings</h1><p>Account, projects, models and appearance.</p></div><span className="settings-page__save" role="status">{status}</span></header>
       <nav className="settings-page__tabs" aria-label="Settings sections" onKeyDown={(event) => {
-        if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+        if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
         const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
         const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (forward ? 1 : -1) + tabs.length) % tabs.length;
         const target = tabs[next];
         if (!target) return;
         event.preventDefault();
@@ -135,6 +136,7 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
       }}>
         {CATEGORIES.filter((item) => item.id !== 'project' || project).map((item) => <button type="button" key={item.id} data-section={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => setCategory(item.id)}>{item.name}</button>)}
       </nav>
+      <div className="settings-page__content">
       {error ? <InlineError>{error}</InlineError> : null}
       {category === 'account' ? <AccountSettings settings={settings} /> : null}
       {category === 'usage' ? <UsageSettings /> : null}
@@ -196,6 +198,7 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
         <WindowDecorationSetting />
       </div> : null}
       <footer className="settings-page__foot">Mingle {boot.version}<span>Local workspace</span></footer>
+      </div>
     </div>
   </div>;
 }
