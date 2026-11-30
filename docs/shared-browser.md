@@ -20,6 +20,8 @@ A connection to a running browser shares its web tabs and logged-in session with
 
 Click, type or scroll to step in immediately. A short touch lease renews while you interact and returns control about 2.5 seconds after activity stops. **Keep control** pins the lease until **Hand back to agent**. Watching alone does not take control. Agent inspection remains available while you drive; writes receive a clear retry/handoff message. Keyboard input is captured only while the page is focused. Alt+Shift+Esc returns focus to Mingle. Paste forwards text you explicitly paste, without automatically reading the system clipboard.
 
+If an agent is waiting for browser control, check whether **Keep control** is active. Choose **Hand back to agent** to release it. If you only clicked or typed in the page, stop interacting and let the touch lease expire.
+
 ## Ubuntu sandbox and sign-ins
 
 The built-in browser uses the sandbox already available to the running desktop app. It avoids the additional Playwright Chromium installation that AppArmor may block on Ubuntu. It does not disable Electron or Chromium sandboxing, and it cannot promise compatibility with every distribution's security policy.
