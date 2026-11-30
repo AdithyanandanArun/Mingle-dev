@@ -114,12 +114,17 @@
 
 .composer-wrap {
   width: min(824px, 100%);
-  padding: 8px 28px 22px;
+  padding: 8px 28px 14px;
 }
+
+.chat--new > .chat__history { flex: 0 1 auto; margin-block-start: auto; }
+.chat--new > .chat__history .chat__inner { width: min(680px, 100%); padding-block: 12px; }
+.chat--new > .composer-wrap { width: min(680px, 100%); margin-block-end: auto; }
+.chat--new .composer__input { min-height: 58px; }
 
 .composer {
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--bg-panel);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
@@ -135,7 +140,7 @@
   padding: 9px 15px;
   font-size: 16px;
   line-height: 1.5;
-  caret-color: var(--action);
+  caret-color: var(--accent);
   overflow-y: auto;
   resize: vertical;
 }
@@ -148,8 +153,8 @@
 .composer__input:disabled { cursor: not-allowed; }
 
 .composer__bar {
-  min-height: 46px;
-  padding: 5px 10px 9px 14px;
+  min-height: 38px;
+  padding: 3px 10px 7px 12px;
 }
 
 .composer__controls { gap: 5px; }
@@ -232,14 +237,14 @@
 .composer-settings .workflow-setup p { margin: 7px 0; line-height: 1.5; }
 
 .sendbtn {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: var(--action);
-  color: var(--fg-on-action);
+  background: var(--accent);
+  color: var(--fg-on-accent);
 }
 
-.sendbtn:hover:not(:disabled) { background: var(--action-hover); }
+.sendbtn:hover:not(:disabled) { background: var(--accent-strong); }
 .sendbtn:disabled { background: var(--bg-active); color: var(--fg-3); }
 .sendbtn--stop { background: var(--bg-active); color: var(--fg-0); }
 .sendbtn--stop:hover:not(:disabled) { background: var(--bg-raised); }

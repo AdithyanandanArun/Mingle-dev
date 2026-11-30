@@ -7,14 +7,11 @@
 .empty__icon { width: 52px; height: 52px; margin-bottom: 10px; box-shadow: var(--shadow-card); }
 .empty { animation: fade-up var(--motion-panel) var(--ease-out) both; }
 .composer { box-shadow: var(--shadow-card), 0 8px 28px rgb(0 0 0 / 8%); }
-.composer:focus-within { border-color: var(--selection-line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 14%, transparent), var(--shadow-card); }
+.composer:focus-within { border-color: var(--line-strong); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-card); }
+.composer:has(.composer__input:focus-visible) { border-color: var(--fg-3); }
 .chat__empty { gap: 12px; padding: clamp(36px, 13vh, 150px) 20px 28px; animation: fade-up var(--motion-panel) var(--ease-out) both; }
-.chat__welcome-mark { display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 18px; color: var(--fg-0); background: var(--bg-raised); box-shadow: var(--shadow-card); }
 .chat__empty h3 { font-size: clamp(22px, 3vw, 30px); font-weight: 550; letter-spacing: -.04em; color: var(--fg-0); }
 .chat__empty p { font-size: var(--text-md); line-height: 1.65; max-width: 390px; }
-.chat__welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 7px; }
-.settings-page__tabs { gap: 22px; }
-.settings-page__tabs button { transition: color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard); }
 .settings-provider__head h3 { font-weight: 600; }
 .startup { background: var(--bg-app); }
 .startup__identity { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: 16px; border-radius: 26px; border: 1px solid var(--line); background: var(--bg-raised); box-shadow: var(--shadow-card), 0 12px 40px rgb(0 0 0 / 12%); }

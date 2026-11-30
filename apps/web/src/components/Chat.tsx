@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Files, FolderPlus, SquarePen } from 'lucide-react';
+import { ArrowDown, FolderPlus } from 'lucide-react';
 import type { Approval, SessionPlan, SessionRun, Task, ToolCall, UserQuestion, WorkspaceEvent } from '@mingle/contracts';
 import type { DisplayMessage } from '../lib/conversation';
 import type { SubagentRun } from '../lib/subagents';
 import { useMingle, useProject, useActiveSession, useActiveGroup } from '../store/store';
-import { Button, EmptyState, MingleGlyph, PROVIDER_NAME } from './ui';
+import { Button, EmptyState, PROVIDER_NAME } from './ui';
 import { ApprovalCard } from './ConversationParts';
 import { TranscriptList } from './TranscriptList';
 import { GroupConversation } from './group/GroupConversation';
@@ -258,8 +258,10 @@ function SingleSessionPane() {
     );
   }
 
+  const hasHistory = hasConversation || history.hasMore || runs.length > 0;
+  const starting = !hasHistory && history.phase === 'idle' && session.status === 'idle' && !pending.length && !selectedSubagent;
   return (
-    <div className="chat">
+    <div className={starting ? 'chat chat--new' : 'chat'}>
       {project ? <TeammateConsentBanner projectId={project.id} /> : null}
       <SubagentRail hidden={contextOpen} subagents={subagents} delegated={delegatedSubagents} provider={session.provider} onOpen={setSelectedSubagentId}
         onOpenDelegated={(item) => useMingle.getState().selectSession(item.childSessionId)}
@@ -268,7 +270,7 @@ function SingleSessionPane() {
         <SubagentChatView key={selectedSubagent.id} subagent={selectedSubagent} provider={session.provider} calls={sessionToolCalls} onBack={closeSubagent} />
       </> : <>
       <div className="chat__history">
-      <ConversationNavigation key={`${project.id}:${session.id}`} projectId={project.id} sessionId={session.id} messages={allMessages?.filter((message) => message.sessionId === session.id && message.kind !== 'subagent-result') ?? []} runs={runs} calls={sessionToolCalls} hasOlder={history.hasMore} onLoadOlder={loadOlderMessages} />
+      {hasHistory || (!starting && messages.length > 0) ? <ConversationNavigation key={`${project.id}:${session.id}`} projectId={project.id} sessionId={session.id} messages={allMessages?.filter((message) => message.sessionId === session.id && message.kind !== 'subagent-result') ?? []} runs={runs} calls={sessionToolCalls} hasOlder={history.hasMore} onLoadOlder={loadOlderMessages} /> : null}
       <div
         className="chat__scroll" ref={scroller} onWheel={() => { stopSettling(); markScrollIntent(); }} onTouchStart={() => { stopSettling(); markScrollIntent(); }} onPointerDown={() => { stopSettling(); markScrollIntent(); }} onKeyDown={() => { stopSettling(); markScrollIntent(); }} role="log" aria-live="polite" aria-label={`Conversation with ${session.name}`}
         onScroll={(e) => {
@@ -298,17 +300,6 @@ function SingleSessionPane() {
       >
         <div className="chat__inner chat__inner--history" ref={observeColumn}>
           {hasConversation ? <SessionHistoryControl history={history} onLoad={loadOlderMessages} /> : null}
-          {!hasConversation ? (
-            <div className="chat__empty">
-              <span className="chat__welcome-mark" aria-hidden="true"><MingleGlyph size={28} /></span>
-              <h3>What are we building?</h3>
-              <p>Start with a question about your code, or give {PROVIDER_NAME[session.provider]} a change to work on.</p>
-              <div className="chat__welcome-actions">
-                <Button size="sm" variant="secondary" onClick={() => document.getElementById(`composer-${session.id}`)?.focus()}><SquarePen size={14} /> Write a message</Button>
-                <Button size="sm" variant="ghost" onClick={() => useMingle.getState().setContextTab('files')}><Files size={14} /> Browse files</Button>
-              </div>
-            </div>
-          ) : null}
           <TranscriptList layout={transcript!.layout} sessionId={session.id} provider={session.provider} onOpenSubagent={setSelectedSubagentId} onGrow={pinToBottom} />
           {session.status === 'running' && !hasRunningRun ? (
             <div className="working" role="status"><span className="activity-shimmer">{PROVIDER_NAME[session.provider]} is working…</span></div>

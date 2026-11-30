@@ -53,10 +53,6 @@
 .header__compact-action > svg { flex: none; }
 .header__title { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; }
 .header__title .crumbs { flex: 0 1 auto; }
-.header__branch { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 24%; padding: 3px 6px; border: 1px solid var(--line-soft); border-radius: 5px; color: var(--fg-2); font: var(--text-2xs)/1.4 var(--font-mono); }
-.header__branch svg { flex: none; }
-.header__branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 1000px) { .header__branch { display: none; } }
 .header__primary, .header__team-row { display: contents; }
 .header__example { flex: none; height: 18px; padding-inline: 7px; color: var(--fg-2); font-weight: 500; letter-spacing: 0; }
 .header__shared-team { flex: none; color: var(--fg-3); font-size: var(--text-2xs); white-space: nowrap; }

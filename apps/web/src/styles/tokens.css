@@ -1,23 +1,20 @@
-/* Mingle design tokens: quiet surfaces, mint selection, and semantic status colors. */
+/* Mingle design tokens: neutral workspace surfaces and semantic status colors. */
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg-app: #101416;
-  --bg-sidebar: #151a1c;
-  --bg-panel: #181e20;
-  --bg-surface: #20282a;
-  --bg-raised: #293335;
+  --bg-app: #151515;
+  --bg-sidebar: #101010;
+  --bg-panel: #1e1e1e;
+  --bg-surface: #242424;
+  --bg-raised: #2b2b2b;
   --bg-hover: rgba(255, 255, 255, 0.045);
   --bg-active: rgba(255, 255, 255, 0.075);
-  --bg-inset: #101416;
-  --bg-message: #20292c;
-  --selection-fg: #92efca;
-  --selection-bg: #1c3830;
-  --selection-line: #3c685a;
-  --action: #77e7bd;
-  --action-hover: #9af5d1;
-  --fg-on-action: #10251e;
+  --bg-inset: #151515;
+  --bg-message: #232323;
+  --selection-fg: var(--fg-0);
+  --selection-bg: var(--bg-surface);
+  --selection-line: var(--line);
   --bg-overlay: rgba(0, 0, 0, 0.62);
 
   --line-soft: rgba(255, 255, 255, 0.055);
@@ -68,21 +65,18 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg-app: #f7f9f8;
-  --bg-sidebar: #edf2ef;
-  --bg-panel: #f9fbfa;
+  --bg-app: #fafafa;
+  --bg-sidebar: #f2f2f2;
+  --bg-panel: #ffffff;
   --bg-surface: #ffffff;
   --bg-raised: #ffffff;
   --bg-hover: rgba(0, 0, 0, 0.04);
   --bg-active: rgba(0, 0, 0, 0.07);
-  --bg-inset: #eaf0ed;
-  --bg-message: #e7efeb;
-  --selection-fg: #145c43;
-  --selection-bg: #d9f1e6;
-  --selection-line: #8ebda9;
-  --action: #087454;
-  --action-hover: #065e44;
-  --fg-on-action: #ffffff;
+  --bg-inset: #eeeeee;
+  --bg-message: #eeeeee;
+  --selection-fg: var(--fg-0);
+  --selection-bg: #e8e8e8;
+  --selection-line: var(--line);
   --bg-overlay: rgba(0, 0, 0, 0.3);
 
   --line-soft: rgba(0, 0, 0, 0.06);

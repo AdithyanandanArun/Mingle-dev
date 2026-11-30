@@ -1,7 +1,6 @@
 /* Keep the message field visually primary while making its supporting controls easy to scan. */
 .composer-surface > .composer {
-  padding: 12px 14px 10px;
-  gap: 8px;
+  padding: 6px 12px 5px;
 }
 
 .composer-surface .composer__input { padding-inline: 2px; }
@@ -9,8 +8,6 @@
 .composer__bar {
   align-items: center;
   gap: 12px;
-  padding-top: 7px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
 }
 
 .composer__controls, .composer__send { min-height: 32px; }
@@ -38,7 +35,7 @@
 .composer-picker-empty { color: var(--fg-2); }
 
 @media (max-width: 520px) {
-  .composer-surface > .composer { padding: 10px 10px 8px; }
+  .composer-surface > .composer { padding: 5px 10px; }
   .composer__bar { align-items: flex-end; gap: 8px; }
 }
 
