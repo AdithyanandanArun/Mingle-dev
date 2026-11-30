@@ -50,7 +50,7 @@ For a first look, open the **Example** workspace. It loads sample files and idle
 For your own project, follow these steps:
 
 1. Open **Settings → Providers**. Install and authenticate the provider runtime on the same computer and as the same OS user that runs Mingle. Use **Re-check** to inspect actual availability and errors.
-2. For Codex, use the separately installed CLI and `codex login`. For Claude Code, use `claude auth login`. For OpenCode, use its provider login flow, `opencode providers login`. Antigravity has an explicit runtime installer and Google sign-in under Providers. See the [provider guide](README.md#provider-setup) for supported modes and differences.
+2. For Codex, use the separately installed CLI and `codex login`. For Claude Code, use `claude auth login`. For OpenCode, configure credentials and check models in your own OpenCode installation. See [OpenCode setup](docs/provider-opencode.md#settings) for how Mingle discovers that installation. Antigravity has an explicit runtime installer and Google sign-in under Providers. See the [provider guide](README.md#provider-setup) for supported modes and differences.
 3. Add an existing Git project with at least one commit. Configure its Git user identity before asking an agent to commit.
 4. Create a session and select its provider, model, reasoning effort and permissions. Start with **Supervised** to review tool requests. Sessions use isolated Git worktrees by default; those separate edits but are not OS sandboxes.
 5. Send a task with a clear expected result. Review the agent’s proposed changes and checks before committing, pushing or merging.
