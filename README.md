@@ -23,7 +23,7 @@
 
 ## Install Mingle
 
-Run this with Node.js 22 or later.
+Run this with Node.js 22 or later. The installed desktop app bundles its own runtime, so the Node.js prerequisite applies to the npm command.
 
 ```sh
 npx @mingledev/mingle install
