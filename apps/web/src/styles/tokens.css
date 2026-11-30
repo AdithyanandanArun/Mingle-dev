@@ -12,9 +12,12 @@
   --bg-active: rgba(255, 255, 255, 0.075);
   --bg-inset: #101416;
   --bg-message: #20292c;
-  --selection-fg: #a8dbc9;
-  --selection-bg: #1e302c;
-  --selection-line: #3a5a50;
+  --selection-fg: #92efca;
+  --selection-bg: #1c3830;
+  --selection-line: #3c685a;
+  --action: #77e7bd;
+  --action-hover: #9af5d1;
+  --fg-on-action: #10251e;
   --bg-overlay: rgba(0, 0, 0, 0.62);
 
   --line-soft: rgba(255, 255, 255, 0.055);
@@ -74,9 +77,12 @@
   --bg-active: rgba(0, 0, 0, 0.07);
   --bg-inset: #eaf0ed;
   --bg-message: #e7efeb;
-  --selection-fg: #225644;
-  --selection-bg: #ddebe4;
-  --selection-line: #a1bdaf;
+  --selection-fg: #145c43;
+  --selection-bg: #d9f1e6;
+  --selection-line: #8ebda9;
+  --action: #087454;
+  --action-hover: #065e44;
+  --fg-on-action: #ffffff;
   --bg-overlay: rgba(0, 0, 0, 0.3);
 
   --line-soft: rgba(0, 0, 0, 0.06);
@@ -130,7 +136,7 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
-  --text-2xs: 10.5px;
+  --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;

@@ -179,13 +179,6 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, f
   }, [snapshot.group.id, actionCatalogKey, connection, catalogRevision]);
   useEffect(() => { setSelectedNativeAction(null); }, [actionCatalogKey]);
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = '0px';
-    el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
-  }, [draft]);
-
   const actionable = useMemo(() => maskNonActionable(draft), [draft]);
   const before = actionable.slice(0, caretIndex);
   const commandMatch = before.match(/(?:^|\s)(\/[^\s]*)$/);

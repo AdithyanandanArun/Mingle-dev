@@ -182,12 +182,6 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
     return () => controller.abort();
   }, [catalogKey, connection, catalogRevision]);
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = '0px';
-    el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
-  }, [draft, session.id]);
   useEffect(() => { setError(null); setCompactStatus(null); }, [session.id]);
   useEffect(() => {
     if (session.status !== 'error' || !session.error) {

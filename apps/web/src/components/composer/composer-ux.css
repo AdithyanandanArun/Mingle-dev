@@ -4,23 +4,7 @@
   gap: 8px;
 }
 
-.composer__input {
-  min-height: 48px;
-  padding: 7px 2px 5px;
-  color: var(--fg-1);
-  line-height: 1.55;
-  caret-color: var(--accent);
-  transition: color var(--motion-fast, 120ms) ease;
-}
-
-.composer__input::placeholder {
-  color: var(--fg-3);
-  opacity: .78;
-  transition: opacity var(--motion-fast, 120ms) ease;
-}
-
-.composer__input:focus::placeholder { opacity: .55; }
-.composer__input:disabled { cursor: not-allowed; }
+.composer-surface .composer__input { padding-inline: 2px; }
 
 .composer__bar {
   align-items: center;
@@ -59,7 +43,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .composer__input, .composer__input::placeholder, .composer__advanced,
-  .composer__context-button, .sendbtn { transition: none; }
+  .composer__advanced, .composer__context-button, .sendbtn { transition: none; }
   .sendbtn:not(:disabled):hover { transform: none; }
 }

@@ -39,7 +39,7 @@
   border-radius: 14px 14px 5px 14px;
   background: var(--bg-message);
   color: var(--fg-0);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -53,9 +53,9 @@
 }
 
 .msg__content {
-  color: var(--fg-1);
-  font-size: 14.5px;
-  line-height: 1.68;
+  color: var(--fg-0);
+  font-size: 15.5px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 
@@ -130,13 +130,22 @@
 }
 
 .composer__input {
-  min-height: 74px;
-  padding: 16px 19px 8px;
-  font-size: 14.5px;
-  line-height: 1.6;
+  min-height: 42px;
+  max-height: clamp(88px, 32dvh, 240px);
+  padding: 9px 15px;
+  font-size: 16px;
+  line-height: 1.5;
+  caret-color: var(--action);
+  overflow-y: auto;
+  resize: vertical;
+}
+
+@supports (field-sizing: content) {
+  .composer__input { field-sizing: content; resize: none; }
 }
 
 .composer__input::placeholder { color: var(--fg-2); }
+.composer__input:disabled { cursor: not-allowed; }
 
 .composer__bar {
   min-height: 46px;
@@ -226,11 +235,11 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--blue);
-  color: var(--fg-on-blue);
+  background: var(--action);
+  color: var(--fg-on-action);
 }
 
-.sendbtn:hover:not(:disabled) { background: var(--blue-strong); }
+.sendbtn:hover:not(:disabled) { background: var(--action-hover); }
 .sendbtn:disabled { background: var(--bg-active); color: var(--fg-3); }
 .sendbtn--stop { background: var(--bg-active); color: var(--fg-0); }
 .sendbtn--stop:hover:not(:disabled) { background: var(--bg-raised); }

@@ -89,6 +89,21 @@ try {
   check(await folder.isVisible(), 'failed directory refresh retains browsable file rows');
   failFiles = false; await page.getByRole('button', { name: 'Retry', exact: true }).click(); await page.getByRole('alert').waitFor({ state: 'detached' }); check(rootReads >= 3, 'file refresh can recover explicitly');
 
+  await scene('prompt');
+  const prompt = page.getByRole('textbox', { name: 'Example prompt' });
+  const promptHeight = () => prompt.evaluate((el) => el.clientHeight);
+  const emptyHeight = await promptHeight();
+  await prompt.fill('Example draft text '.repeat(24));
+  const wideHeight = await promptHeight();
+  check(wideHeight > emptyHeight, 'a wrapping prompt grows beyond its empty height');
+  await page.setViewportSize({ width: 390, height: 780 });
+  check(await promptHeight() > wideHeight, 'prompt height follows width changes without an edit');
+  await prompt.fill('Example line\n'.repeat(40));
+  check(await prompt.evaluate((el) => el.scrollHeight > el.clientHeight && el.clientHeight <= 240), 'long prompts scroll within the height cap');
+  await prompt.fill('');
+  check(await promptHeight() === emptyHeight, 'clearing the draft restores the compact prompt');
+  await page.setViewportSize({ width: 1000, height: 760 });
+
   await scene('find'); await page.keyboard.press('Control+f'); const find = page.getByRole('searchbox', { name: 'Search loaded messages' }); await find.waitFor();
   check(await find.evaluate((el) => el === document.activeElement), 'conversation find shortcut focuses the search field');
   await find.fill('no-example-match'); await page.getByText('No matching loaded messages.', { exact: true }).waitFor(); check(true, 'conversation search reports empty results');
