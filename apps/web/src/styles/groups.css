@@ -1,10 +1,14 @@
-/* Shared conversation groups: quiet surfaces, clear state and a single restrained blue accent. */
+/* Shared conversation groups. */
 
 .chat--group { min-width: 0; min-height: 0; }
-.group-body { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
-.group-body__conversation { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-.agent-presence { position: absolute; z-index: 5; top: 12px; right: 14px; display: flex; width: min(232px, calc(100% - 24px)); max-height: var(--agent-presence-max-height, min(280px, calc(100% - 148px))); flex-direction: column; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 12px; background: color-mix(in srgb, var(--bg-raised) 96%, transparent); box-shadow: var(--shadow-pop); opacity: 1; transform: translateY(0); animation: fade-up var(--motion-ui) var(--ease-out) both; transition: width var(--motion-ui) var(--ease-out), height var(--motion-ui) var(--ease-out), opacity var(--motion-ui) var(--ease-out), transform var(--motion-ui) var(--ease-out), visibility 0s linear 0s; }
-.agent-presence.is-hidden { visibility: hidden; pointer-events: none; opacity: 0; transform: translateY(-6px); animation: none; transition: opacity var(--motion-ui) var(--ease-out), transform var(--motion-ui) var(--ease-out), visibility 0s linear var(--motion-ui); }
+.group-body { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; container: group-body / inline-size; }
+.group-body__conversation { position: relative; display: flex; grid-area: 1 / 1 / 3 / 2; flex-direction: column; min-width: 0; min-height: 0; }
+.agent-presence { display: flex; grid-area: 1 / 2; align-self: start; width: 232px; max-height: max(38px, var(--agent-presence-max-height, 280px)); margin: 12px 14px 0 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-panel); box-shadow: var(--shadow-card); animation: fade-up var(--motion-ui) var(--ease-out) both; transition: height var(--motion-ui) var(--ease-out); }
+.agent-presence.is-hidden { display: none; }
+@container group-body (max-width: 919px) {
+  .group-body__conversation { grid-area: 2 / 1 / 3 / 3; }
+  .agent-presence { grid-area: 1 / 1 / 2 / 3; justify-self: end; max-width: calc(100cqw - 24px); max-height: min(160px, max(38px, var(--agent-presence-max-height, 160px))); margin: 8px 12px 0; }
+}
 .agent-presence__head { display: flex; flex: none; align-items: center; gap: 7px; min-height: 34px; padding: 0 9px 0 11px; border-bottom: 1px solid var(--line-soft); }
 .agent-presence__head strong { flex: 1; color: var(--fg-1); font-size: var(--text-xs); font-weight: 650; }
 .agent-presence__head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
@@ -12,7 +16,7 @@
 .agent-presence__list { display: grid; align-content: start; max-height: max(0px, calc(var(--agent-presence-max-height, 280px) - 36px)); min-height: 0; overflow-y: auto; margin: 0; padding: 3px 10px; list-style: none; opacity: 1; transform: translateY(0); transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-ui) var(--ease-out), visibility 0s linear 0s; }
 .agent-presence__add { display: flex; justify-content: flex-end; padding: 7px 0 3px; }
 .agent-presence.is-collapsed .agent-presence__list { max-height: 0; padding-block: 0; opacity: 0; transform: translateY(-4px); overflow: hidden; visibility: hidden; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-ui) var(--ease-out), visibility 0s linear var(--motion-ui); }
-.agent-presence.is-collapsed { width: min(190px, calc(100% - 24px)); height: 38px; }
+.agent-presence.is-collapsed { width: 190px; height: 38px; }
 .agent-presence__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; min-width: 0; padding: 7px 1px; border-bottom: 1px solid var(--line-soft); }
 .agent-presence__row:last-child { border-bottom: 0; }
 .agent-presence__open { display: grid; width: 100%; gap: 3px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
@@ -250,7 +254,7 @@
   .group-status { max-width: 100%; border-radius: var(--radius-sm); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-presence, .agent-presence.is-hidden { transition: none; }
+  .agent-presence { transition: none; }
   .gm-card, .conversation-detail__chevron { transition: none; }
   .gm-packet { display: none; }
   .chat--group *, .members *, .group-dialog * { scroll-behavior: auto !important; }
