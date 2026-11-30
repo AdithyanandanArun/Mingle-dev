@@ -1,7 +1,7 @@
 .progress-board-switch { display: flex; flex: none; align-self: center; gap: 2px; margin: 7px auto 5px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-panel); }
-.progress-board-switch button { min-width: 56px; padding: 4px 11px; border: 0; border-radius: 5px; background: transparent; color: var(--fg-2); font: inherit; font-size: var(--text-xs); cursor: pointer; }
-.progress-board-switch button:hover { color: var(--fg-0); }
-.progress-board-switch button.is-active { background: var(--bg-raised); color: var(--fg-0); box-shadow: var(--shadow-card); }
+.progress-board-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 4px 11px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--fg-2); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.progress-board-switch button:hover { background: var(--bg-hover); color: var(--fg-0); }
+.progress-board-switch button.is-active { background: var(--selection-bg); border-color: var(--selection-line); color: var(--selection-fg); }
 .progress-board-switch button:focus-visible, .progress-board-panel button:focus-visible { outline: 2px solid var(--blue-strong); outline-offset: 2px; }
 .progress-board-panel { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
 .progress-board-panel[hidden], .group-transcript[hidden] { display: none !important; }

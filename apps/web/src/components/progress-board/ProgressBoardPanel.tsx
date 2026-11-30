@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Copy, GitBranch, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Columns3, Copy, GitBranch, Loader2, MessagesSquare, RefreshCw } from 'lucide-react';
 import type { GroupSnapshot, ProgressBoardMember, ProgressBoardResponse, Session, TaskStatus, TeamAgentState, TeamStructureMember } from '@mingle/contracts';
 import { AgentIdentity } from '../group/AgentIdentity';
 import { AgentActivityDrawer, type ActivityAgent } from '../team-orchestration/activity/AgentActivityDrawer';
@@ -198,8 +198,8 @@ export function ProgressBoardPanel({ projectId, groupId, active, onViewChange, r
   const syncedLabel = board ? syncedBoardLabel(board, now) : null;
   return <>
     <div className="progress-board-switch" role="group" aria-label="Session view">
-      <button type="button" aria-pressed={!active} className={!active ? 'is-active' : ''} onClick={() => onViewChange(false)}>Chat</button>
-      <button type="button" aria-pressed={active} className={active ? 'is-active' : ''} onClick={() => onViewChange(true)}>Board</button>
+      <button type="button" aria-pressed={!active} className={!active ? 'is-active' : ''} onClick={() => onViewChange(false)}><MessagesSquare size={13} aria-hidden="true" /> Chat</button>
+      <button type="button" aria-pressed={active} className={active ? 'is-active' : ''} onClick={() => onViewChange(true)}><Columns3 size={13} aria-hidden="true" /> Board</button>
     </div>
     <section className="progress-board-panel" aria-label="Live progress board" hidden={!active}>
       {loading && !board ? <div className="progress-board__status" role="status"><Loader2 size={17} className="spin" />Loading live progress…</div> : null}
