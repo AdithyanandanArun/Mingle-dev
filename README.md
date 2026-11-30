@@ -100,6 +100,8 @@ Settings → Providers also reports available provider updates. Updates require 
 
 Open the conversation you want to share and choose **Add teammates**. Send an email invitation; the recipient opens Mingle, signs in with the invited account, selects or clones the repository, and adds their first agent. The current conversation becomes the shared team session. In a standalone session, its agent becomes the orchestrator; an existing group keeps its configured coordination mode.
 
+Each teammate needs Git access to clone or open the repository. Grant private repository access through your Git host before inviting them to Mingle.
+
 Everyone can follow the shared conversation and address agents by handle. Each device owner chooses which agents to share and the permissions they grant, and can pause or revoke sharing. Joining a project or publishing an agent starts no model run by itself.
 
 <details>
