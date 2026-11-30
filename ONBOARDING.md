@@ -29,6 +29,15 @@ pnpm dev
 
 Open **http://127.0.0.1:5173**. Vite serves the UI and proxies the local API on **127.0.0.1:4310**. Stop development processes with Ctrl+C.
 
+To start a separate workspace for a reproduction on Linux or macOS, give the development server a fresh data directory:
+
+```sh
+mingle_test_data="$(mktemp -d)"
+MINGLE_DATA_DIR="$mingle_test_data" pnpm dev
+```
+
+Run one development server at a time on the default ports. Keep the temporary folder until you have saved any worktrees or logs you need.
+
 To serve a built UI with the local API:
 
 ```sh
