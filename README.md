@@ -195,7 +195,13 @@ Built with **React · TypeScript · Vite · Node.js · WebSockets · SQLite · E
 
 ## Contributing
 
-Bug reports, UI feedback, documentation improvements, and pull requests are welcome. For a bug, include your Mingle version, operating system, reproduction steps, and screenshots where useful. Keep credentials and private project data out of reports.
+Bug reports, UI feedback, documentation improvements, and pull requests are welcome. For a bug report, include:
+
+- Mingle version, operating system, and whether you used the desktop app or web client.
+- Steps to reproduce, what you expected, and what actually happened.
+- The provider and exact error for provider issues, or the selected browser mode for browser issues.
+
+Remove credentials and private project data from any screenshots or logs you attach.
 
 Start with [the contributor setup](ONBOARDING.md) and [project instructions](AGENTS.md). Use focused checks for your changes; the automatic test suite uses local fixtures rather than paid model tasks.
 
