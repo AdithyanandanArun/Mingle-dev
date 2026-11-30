@@ -180,7 +180,7 @@ export const ImportConversationSchema = z.object({ provider: ProviderSchema, con
 export interface AppSettings {
   defaultProvider: Provider; defaultCodexModel: string; defaultClaudeModel: string; defaultEffort: Effort; defaultIsolated: boolean;
   defaultAntigravityModel?: string; defaultOpencodeModel?: string;
-  defaultPolicy: Policy; defaultServiceTier?: string; theme: 'dark' | 'light';
+  defaultPolicy: Policy; defaultServiceTier?: string; theme: 'dark' | 'light'; fontSize?: number;
   claudeExecutable: string; codexExecutable: string;
   antigravityExecutable?: string; opencodeExecutable?: string;
   groupDefaults?: import('./groups').GroupDefaults;
@@ -255,6 +255,7 @@ export const UpdateSettingsSchema = z.object({
   defaultAntigravityModel: z.string().trim().min(1).max(150).optional(), defaultOpencodeModel: z.string().trim().min(1).max(150).optional(),
   defaultIsolated: z.boolean().optional(),
   defaultPolicy: PolicySchema.optional(), defaultServiceTier: ServiceTierSchema.optional(), theme: z.enum(['dark', 'light']).optional(),
+  fontSize: z.number().int().min(12).max(18).optional(),
   claudeExecutable: z.string().max(4096).optional(), codexExecutable: z.string().max(4096).optional(),
   antigravityExecutable: z.string().max(4096).optional(), opencodeExecutable: z.string().max(4096).optional(),
   groupDefaults: z.lazy(() => GroupDefaultsSchema).optional(),

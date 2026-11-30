@@ -23,6 +23,16 @@ describe('provider executable settings maintenance', () => {
     expect((await t.api('PATCH', '/api/settings', { codexExecutable: '' })).status).toBe(200);
   });
 
+  it('persists a valid font size and rejects sizes outside 12-18', async () => {
+    const t = await boot();
+    expect(t.app.store.getSettings().fontSize).toBe(14);
+    expect((await t.api('PATCH', '/api/settings', { fontSize: 16 })).status).toBe(200);
+    expect(t.app.store.getSettings().fontSize).toBe(16);
+    expect((await t.api('PATCH', '/api/settings', { fontSize: 11 })).status).toBe(400);
+    expect((await t.api('PATCH', '/api/settings', { fontSize: 19 })).status).toBe(400);
+    expect(t.app.store.getSettings().fontSize).toBe(16);
+  });
+
   it('ignores the removed color preference in old databases and requests', async () => {
     const t = await boot();
     t.app.store.db.prepare('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)').run('colorStyle', JSON.stringify('subtle'));
