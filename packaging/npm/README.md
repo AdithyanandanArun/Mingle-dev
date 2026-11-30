@@ -23,6 +23,14 @@ npx @mingledev/mingle install --download-only
 
 The command prints the full path to the installer. Copy it out of the temporary directory if you want to keep it. Mingle runtime data is managed by the installed desktop application.
 
+For a repeatable install, put the desired published version after the package name. For example:
+
+```sh
+npx @mingledev/mingle@0.1.7 install
+```
+
+That package version selects the matching GitHub desktop release. The same `--download-only` option works with a versioned command.
+
 ## Maintainers
 
 Run `node scripts/package-npm.mjs /path/to/release-assets` to stage the package with the Debian, Arch, and Windows installers and their SHA-256 sidecars. Use the matching GitHub release for the desktop version in the checkout. Run `npm pack /path/to/npm-stage-...` and test the tarball on the supported targets before publishing.
