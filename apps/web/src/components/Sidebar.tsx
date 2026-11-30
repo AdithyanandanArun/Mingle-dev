@@ -6,7 +6,7 @@ import { copyText } from '../lib/clipboard';
 import { errorMessage } from '../lib/api';
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu';
 import { cx, relativeTime, useNow } from '../lib/format';
-import { DialogMotionContext, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, StatusDot } from './ui';
+import { DialogMotionContext, IconButton, Kbd, Menu, MenuItem, MenuLabel, MenuSeparator, MOD, ProviderMark, PROVIDER_NAME, StatusDot } from './ui';
 import { activeMembers, findGroupForSession, groupChildSessionIds, groupSessionStatus } from '../lib/groups';
 import { RemoveProjectDialog } from './RemoveProjectDialog';
 import { useRetainedPresence } from '../lib/motion';
@@ -109,7 +109,7 @@ export function Sidebar() {
   return <><aside className={cx('sidebar', sidebarOpen && 'is-open')} aria-label="Primary">
     <div className="sidebar__brand"><img className="sidebar__logo" src="/mingle.svg" width="20" height="20" alt="" aria-hidden="true" /><span className="brand-name">Mingle</span><span className="sidebar__local">local</span></div>
     <div className="sidebar__toolbar">
-      <button type="button" className="sidebar__search" onClick={() => openDialog({ kind: 'palette' })} aria-label="Search sessions and commands"><Search size={15} /><span>Search</span></button>
+      <button type="button" className="sidebar__search" onClick={() => openDialog({ kind: 'palette' })} aria-label="Search sessions and commands" aria-keyshortcuts={MOD === '⌘' ? 'Meta+K' : 'Control+K'}><Search size={15} aria-hidden="true" /><span>Search</span><span className="sidebar__search-shortcut" aria-hidden="true"><Kbd>{MOD} K</Kbd></span></button>
       <IconButton label="Open project" onClick={() => openDialog({ kind: 'project' })}><FolderPlus size={15} /></IconButton>
       <IconButton label="New session" disabled={!project || creatingSession || connection !== 'online'} why={!project ? 'Open a project first' : connection !== 'online' ? 'Reconnect to the server first' : undefined} onClick={() => void createSession()}>{creatingSession ? <Loader2 size={15} className="spin" /> : <SquarePen size={15} />}</IconButton>
     </div>
@@ -149,7 +149,7 @@ export function Sidebar() {
           const items = sessions.filter((session) => group.match(session) && (group.id === 'pinned' || !session.pinned)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
           if (!items.length) return null;
           return <div key={group.id} className="sgroup" role="group" aria-label={group.label}>
-            {group.id !== 'idle' || sessions.some((session) => session.pinned) ? <div className="sgroup__label">{group.label}</div> : null}
+            <div className="sgroup__label" aria-hidden="true">{group.label}</div>
             {items.map((session) => {
               const groupSnapshot = findGroupForSession(boot?.groups, session.id);
               const groupConversation = groupSnapshot?.group.anchorSessionId === session.id;
@@ -172,7 +172,7 @@ export function Sidebar() {
               setMenu({ sessionId: session.id, x: bounds.left + 24, y: bounds.bottom, returnFocus: event.target as HTMLElement });
             }}>
               <button type="button" className={cx('sitem', session.id === activeSessionId && view === 'workspace' && 'is-active', session.unread && 'is-unread')} onClick={() => selectSession(session.id)} aria-current={session.id === activeSessionId && view === 'workspace' ? 'true' : undefined} aria-label={`${kind}: ${session.name}${session.pinned ? ', pinned' : ''}${session.unread ? ', unread' : ''}`} title={`${kind} · ${session.name} · ${session.model}`}>
-                <span className="sitem__text"><strong>{session.unread ? <i className="sitem__unread" aria-hidden="true" /> : null}<span>{session.name}</span></strong><span className="sitem__meta"><span>{kind}</span><span>{relativeTime(session.updatedAt, now)}</span></span></span>
+                <span className="sitem__text"><strong>{session.unread ? <i className="sitem__unread" aria-hidden="true" /> : null}<span>{session.name}</span></strong><span className="sitem__meta"><span className="sitem__provider">{groupConversation ? <Users size={12} aria-hidden="true" /> : <span aria-hidden="true"><ProviderMark provider={session.provider} size={14} /></span>}<span>{groupConversation || teamAgent ? kind : PROVIDER_NAME[session.provider]}</span></span><span>{relativeTime(session.updatedAt, now)}</span></span></span>
                 <span className="sitem__state">{session.pinned ? <Pin size={11} aria-hidden="true" /> : null}{session.status !== 'idle' ? <StatusDot status={session.status} label={false} /> : null}{teamAgent ? <span className="agent-session-row__mark">Agent</span> : groupConversation ? <span className="group-session-row__mark">Group</span> : null}</span>
               </button>
               {nested.length ? <button type="button" className="sitem__child-toggle" aria-expanded={Boolean(expandedChildren[session.id])} onClick={() => setExpandedChildren((state) => ({ ...state, [session.id]: !state[session.id] }))}>{expandedChildren[session.id] ? '▾' : '▸'} {nested.length} subagent{nested.length === 1 ? '' : 's'}</button> : null}
@@ -202,7 +202,7 @@ export function Sidebar() {
         <MenuLabel>Project</MenuLabel>{VIEWS.map(({ view: target, label, icon: Icon }) => <MenuItem key={target} selected={view === target} icon={<Icon size={14} />} onSelect={() => setView(target)}>{label}</MenuItem>)}
       </Menu>
       <span className="spacer" />
-      <button type="button" className={cx('sidebar__connection', `sidebar__connection--${connection}`)} onClick={() => useMingle.getState().reconnect()} title={`${connectionLabel} to the local server. Click to reconnect.`}><i aria-hidden="true" /><span className="sr-only">{connectionLabel}</span></button>
+      <button type="button" className={cx('sidebar__connection', `sidebar__connection--${connection}`)} onClick={() => useMingle.getState().reconnect()} title={`${connectionLabel} to the local server. Click to reconnect.`}><i aria-hidden="true" /><span>{connectionLabel}</span></button>
     </footer>
   </aside><DialogMotionContext.Provider key={removeKey} value={removeClosing}>
     {removePresent && retainedProject ? <RemoveProjectDialog project={retainedProject} onClose={() => setRemovingProject(null)} /> : null}

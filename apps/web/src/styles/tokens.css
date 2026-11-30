@@ -1,17 +1,20 @@
-/* Mingle design tokens — neutral surfaces and monochrome accents. */
+/* Mingle design tokens: quiet surfaces, mint selection, and semantic status colors. */
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg-app: #0e0e0e;
-  --bg-sidebar: #121212;
-  --bg-panel: #161616;
-  --bg-surface: #1c1c1c;
-  --bg-raised: #242424;
+  --bg-app: #101416;
+  --bg-sidebar: #151a1c;
+  --bg-panel: #181e20;
+  --bg-surface: #20282a;
+  --bg-raised: #293335;
   --bg-hover: rgba(255, 255, 255, 0.045);
   --bg-active: rgba(255, 255, 255, 0.075);
-  --bg-inset: #0e0e0e;
-  --bg-message: #1c1c1c;
+  --bg-inset: #101416;
+  --bg-message: #20292c;
+  --selection-fg: #a8dbc9;
+  --selection-bg: #1e302c;
+  --selection-line: #3a5a50;
   --bg-overlay: rgba(0, 0, 0, 0.62);
 
   --line-soft: rgba(255, 255, 255, 0.055);
@@ -62,15 +65,18 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg-app: #f8f8f8;
-  --bg-sidebar: #f0f0f0;
-  --bg-panel: #fafafa;
+  --bg-app: #f7f9f8;
+  --bg-sidebar: #edf2ef;
+  --bg-panel: #f9fbfa;
   --bg-surface: #ffffff;
   --bg-raised: #ffffff;
   --bg-hover: rgba(0, 0, 0, 0.04);
   --bg-active: rgba(0, 0, 0, 0.07);
-  --bg-inset: #ededed;
-  --bg-message: #eeeeee;
+  --bg-inset: #eaf0ed;
+  --bg-message: #e7efeb;
+  --selection-fg: #225644;
+  --selection-bg: #ddebe4;
+  --selection-line: #a1bdaf;
   --bg-overlay: rgba(0, 0, 0, 0.3);
 
   --line-soft: rgba(0, 0, 0, 0.06);

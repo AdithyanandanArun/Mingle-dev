@@ -35,8 +35,8 @@
 .msg__bubble {
   max-width: 80%;
   padding: 10px 14px;
-  border: 0;
-  border-radius: 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px 14px 5px 14px;
   background: var(--bg-message);
   color: var(--fg-0);
   font-size: 14.5px;
@@ -59,7 +59,7 @@
   overflow-wrap: anywhere;
 }
 
-.msg__content a { color: var(--blue); }
+.msg__content a { color: var(--selection-fg); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .msg__content.is-live .md > :last-child::after { background: var(--fg-1); }
 
 .msg__time {
@@ -74,6 +74,7 @@
 
 .msg:hover .msg__time,
 .msg:focus-within .msg__time { opacity: 1; }
+@media (hover: none) { .msg__time { opacity: 1; } }
 
 .conversation-detail {
   min-width: 0;

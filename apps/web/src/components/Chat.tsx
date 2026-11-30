@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, FolderPlus } from 'lucide-react';
+import { ArrowDown, Files, FolderPlus, SquarePen } from 'lucide-react';
 import type { Approval, SessionPlan, SessionRun, Task, ToolCall, UserQuestion, WorkspaceEvent } from '@mingle/contracts';
 import type { DisplayMessage } from '../lib/conversation';
 import type { SubagentRun } from '../lib/subagents';
@@ -301,10 +301,12 @@ function SingleSessionPane() {
           {!hasConversation ? (
             <div className="chat__empty">
               <span className="chat__welcome-mark" aria-hidden="true"><MingleGlyph size={28} /></span>
-              <span className="chat__eyebrow">YOUR WORKSPACE, READY</span>
               <h3>What are we building?</h3>
-              <p>Work through an idea, explore your code, or make your next change with {PROVIDER_NAME[session.provider]}.</p>
-              <div className="chat__welcome-hints"><span><kbd>@</kbd> Add files and context</span><span><kbd>/</kbd> Explore commands</span></div>
+              <p>Start with a question about your code, or give {PROVIDER_NAME[session.provider]} a change to work on.</p>
+              <div className="chat__welcome-actions">
+                <Button size="sm" variant="secondary" onClick={() => document.getElementById(`composer-${session.id}`)?.focus()}><SquarePen size={14} /> Write a message</Button>
+                <Button size="sm" variant="ghost" onClick={() => useMingle.getState().setContextTab('files')}><Files size={14} /> Browse files</Button>
+              </div>
             </div>
           ) : null}
           <TranscriptList layout={transcript!.layout} sessionId={session.id} provider={session.provider} onOpenSubagent={setSelectedSubagentId} onGrow={pinToBottom} />

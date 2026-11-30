@@ -1,4 +1,4 @@
-import { ArrowLeft, Menu as MenuIcon, PanelRight, Pencil, SquareTerminal, MoreHorizontal, Square, ListPlus, UserPlus, Users, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, GitBranch, Menu as MenuIcon, PanelRight, Pencil, SquareTerminal, MoreHorizontal, Square, ListPlus, UserPlus, Users, Trash2 } from 'lucide-react';
 import type { Session } from '@mingle/contracts';
 import { useMingle, useActiveSession, useActiveGroup, useProject } from '../store/store';
 import { api, errorMessage } from '../lib/api';
@@ -66,9 +66,11 @@ export function Header() {
         <div className="header__title">
           <div className="crumbs" aria-label="Current view" aria-live="polite">
             <span className="crumbs__project" title={project?.name}>{project?.name ?? 'No project'}</span>
-            <span className="crumbs__sep" aria-hidden="true">/</span>
+            <ChevronRight className="crumbs__sep" size={13} aria-hidden="true" />
             <span className="crumbs__current" title={session ? [session.name, session.branch].filter(Boolean).join(' · ') : activeTeamSession ? remoteTeamSession.title : undefined}>{view === 'workspace' ? session?.name ?? (activeTeamSession ? remoteTeamSession.title : 'Workspace') : TITLES[view]}</span>
           </div>
+          {view === 'workspace' && session?.isolated && session.branch && !group && !activeTeamSession
+            ? <span className="header__branch" title={`Session worktree · ${session.branch}`}><GitBranch size={12} aria-hidden="true" /><span>{session.branch}</span></span> : null}
           {view === 'workspace' && project?.isExample ? <span className="header__example badge" role="note" aria-label="Example workspace. Messages start real runs with your configured provider." title="Example workspace. Messages start real runs with your configured provider.">Example</span> : null}
           {view === 'workspace' && sharedHostGroup ? <span className="header__shared-team" role="note">Shared with team</span> : null}
         </div>
