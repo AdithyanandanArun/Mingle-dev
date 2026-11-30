@@ -72,7 +72,7 @@
 .header__burger { display: none; }
 .crumbs { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: var(--text-sm); flex: 1; }
 .crumbs__project { color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.crumbs__sep { color: var(--fg-3); }
+.crumbs__sep { color: var(--fg-3); flex: none; }
 .crumbs__current { font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header__actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .cmdk-btn { gap: 6px; color: var(--fg-2); }
@@ -116,12 +116,15 @@
 .context.is-open { width: var(--context-size); visibility: visible; pointer-events: auto; transition-delay: 0s; }
 .context__content { display: flex; flex-direction: column; width: var(--context-size); min-width: var(--context-size); height: 100%; min-height: 0; border-left: 1px solid var(--line-soft); background: var(--bg-panel); opacity: 0; transform: translateX(10px); transition: opacity var(--motion-ui) var(--ease-out), transform var(--motion-panel) var(--ease-out); }
 .context.is-open > .context__content { opacity: 1; transform: none; }
-.context__tabs { display: flex; align-items: center; gap: 1px; padding: 5px 7px 0; border-bottom: 1px solid var(--line-soft); }
-.ctab { display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 29px; padding: 0 5px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fg-2); font-size: 11px; font-weight: 500; white-space: nowrap; margin-bottom: -1px; transition: color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
+.context__heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px 3px 13px; color: var(--fg-1); font-size: var(--text-xs); font-weight: 600; }
+.context__tabs { display: flex; align-items: center; gap: 2px; padding: 3px 7px 8px; border-bottom: 1px solid var(--line-soft); }
+.ctab { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 30px; padding: 0 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-2); font-size: var(--text-2xs); font-weight: 500; white-space: nowrap; transition: color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
 .ctab svg { flex: none; width: 12px; height: 12px; }
-.ctab:hover { color: var(--fg-0); }
-.ctab.is-active { color: var(--fg-0); border-bottom-color: var(--accent); }
-.context__close { display: none; margin-left: 3px; width: 26px; height: 26px; }
+.ctab:hover { color: var(--fg-0); background: var(--bg-hover); }
+.ctab.is-active { color: var(--selection-fg); border-color: var(--selection-line); background: var(--selection-bg); }
+.ctab:focus-visible { outline-offset: -2px; }
+.context__close { width: 26px; height: 26px; }
+@media (max-width: 355px) { .ctab svg { display: none; } }
 .context__body { flex: 1; min-height: 0; position: relative; }
 .context__panel { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; }
 .context__panel[hidden] { display: none; }
@@ -420,17 +423,19 @@ a.ibtn.is-disabled { opacity: 0.4; pointer-events: none; }
 
 /* ——— Palette ——— */
 .palette__input { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 52px; border-bottom: 1px solid var(--line-soft); color: var(--fg-2); }
-.palette__input input { flex: 1; background: none; border: 0; font-size: var(--text-lg); color: var(--fg-0); height: 100%; }
+.palette__input input { flex: 1; min-width: 0; background: none; border: 0; font-size: var(--text-lg); color: var(--fg-0); height: 100%; }
 .palette__input input:focus { outline: none; }
 .palette__list { max-height: min(420px, 52vh); overflow: auto; padding: 6px; }
 .palette__empty { padding: 28px; text-align: center; color: var(--fg-3); font-size: var(--text-sm); }
 .cmd { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-radius: 8px; color: var(--fg-1); font-size: var(--text-md); cursor: pointer; }
-.cmd.is-selected { background: var(--bg-active); color: var(--fg-0); }
+.cmd.is-selected:not(.is-disabled) { background: var(--selection-bg); color: var(--fg-0); }
 .cmd.is-disabled { opacity: 0.45; cursor: not-allowed; }
 .cmd__icon { display: grid; place-items: center; width: 18px; color: var(--fg-2); }
-.cmd.is-selected .cmd__icon { color: var(--accent); }
+.cmd.is-selected:not(.is-disabled) .cmd__icon { color: var(--selection-fg); }
 .cmd__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmd__hint { font-size: var(--text-xs); color: var(--fg-3); font-family: var(--font-mono); }
+.cmd__hint { max-width: 42%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-xs); color: var(--fg-2); }
+.palette__keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; padding: 8px 12px; border-top: 1px solid var(--line-soft); background: var(--bg-panel); color: var(--fg-2); font-size: var(--text-xs); }
+.palette__keys span { display: inline-flex; align-items: center; gap: 4px; }
 .shortcuts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .shortcuts li { display: flex; justify-content: space-between; align-items: center; padding: 8px 2px; font-size: var(--text-sm); border-bottom: 1px solid var(--line-soft); }
 .shortcuts li span:last-child { display: flex; gap: 4px; }
@@ -447,7 +452,6 @@ a.ibtn.is-disabled { opacity: 0.4; pointer-events: none; }
   .context { --context-size: min(var(--context-w), 92vw); position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; width: var(--context-size); box-shadow: var(--shadow-pop); opacity: 0; transform: translateX(calc(100% + 1px)); transition: transform var(--motion-panel) var(--ease-out), opacity var(--motion-ui) var(--ease-out), visibility 0s linear var(--motion-panel); }
   .context.is-open { width: var(--context-size); opacity: 1; transform: none; }
   .context__content { opacity: 1; transform: none; transition: none; }
-  .context__close { display: inline-grid; }
   .context-scrim { display: block; position: absolute; inset: 0; z-index: 25; border: 0; background: var(--bg-overlay); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--motion-panel) var(--ease-standard), visibility 0s linear var(--motion-panel); }
   .context-scrim.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
   .hide-narrow { display: none; }

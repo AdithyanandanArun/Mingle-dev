@@ -118,6 +118,10 @@ try {
   await scene('palette'); await page.getByRole('button', { name: 'Open example palette' }).click(); const palette = page.getByRole('combobox', { name: 'Search commands' }); await palette.waitFor();
   check(await page.locator('[role=option][aria-selected=true]').getAttribute('aria-disabled') === 'false', 'palette opens on an available command');
   await palette.press('ArrowUp'); check(await page.locator('[role=option][aria-selected=true]').getAttribute('aria-disabled') === 'false', 'palette navigation skips unavailable commands');
+  await palette.press('ArrowDown');
+  await palette.press('ArrowDown');
+  await palette.fill('e');
+  check(await page.locator('[role=option][aria-disabled=false]').first().getAttribute('aria-selected') === 'true', 'editing a search selects the first available match');
   await palette.fill('no-example-command'); await page.getByRole('status').filter({ hasText: 'No matching commands.' }).waitFor(); check(true, 'empty command search is announced');
 
   await scene('controls');

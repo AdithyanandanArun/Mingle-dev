@@ -51,15 +51,18 @@ export function ContextPane() {
   };
 
   return (
-    <aside className={cx('context', open && 'is-open')} aria-label="Context" aria-hidden={!open} inert={!open} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
+    <aside className={cx('context', open && 'is-open')} aria-label="Context" aria-hidden={!open} inert={!open} onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); } }}>
       <div className="context__content">
+      <div className="context__heading">
+        <span aria-hidden="true">Context</span>
+        <IconButton label="Close context pane" className="context__close" onClick={close}><X size={15} /></IconButton>
+      </div>
       <div className="context__tabs" role="tablist" aria-label="Context sections" ref={listRef} onKeyDown={onKey}>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" role="tab" id={`ctx-tab-${id}`} aria-selected={tab === id} aria-controls={`ctx-panel-${id}`} tabIndex={tab === id ? 0 : -1} className={cx('ctab', tab === id && 'is-active')} onClick={() => setContextTab(id)}>
             <Icon size={13} aria-hidden="true" />{label}{id === 'browser' && browserLive ? <i className="ctab__live" title="Browser connected" role="img" aria-label="connected" /> : null}
           </button>
         ))}
-        <IconButton label="Close context pane" className="context__close" onClick={close}><X size={15} /></IconButton>
       </div>
       <div className="context__body">
         {TABS.map(({ id }) => (

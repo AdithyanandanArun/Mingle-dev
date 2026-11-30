@@ -46,9 +46,11 @@ export function Palette() {
       );
     }
     const groupChildren = groupChildSessionIds(s.boot?.groups);
+    const projectNames = new Map(s.boot?.projects.map((item) => [item.id, item.name]));
     for (const x of s.boot?.sessions ?? []) {
       if (groupChildren.has(x.id)) continue;
-      list.push({ id: `s-${x.id}`, group: 'Sessions', label: x.name, hint: x.model, icon: <ProviderMark provider={x.provider} size={16} />, keywords: `${x.provider} ${x.status} session`, run: go(() => st.selectSession(x.id)) });
+      const projectName = projectNames.get(x.projectId);
+      list.push({ id: `s-${x.id}`, group: 'Sessions', label: x.name, hint: projectName ?? x.model, icon: <ProviderMark provider={x.provider} size={16} />, keywords: `${x.provider} ${x.model} ${x.status} ${projectName ?? ''} session`, run: go(() => st.selectSession(x.id)) });
     }
     for (const p of s.boot?.projects ?? []) {
       if (p.id !== project?.id) list.push({ id: `p-${p.id}`, group: 'Projects', label: `Switch to ${p.name}`, icon: <FolderOpen size={15} />, run: go(() => st.selectProject(p.id)) });
@@ -110,12 +112,12 @@ export function Palette() {
           <Search size={15} aria-hidden="true" />
           <input
             data-autofocus role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={results[index] ? `cmd-${results[index].id}` : undefined}
-            aria-label="Search commands" placeholder="Type a command or session name…" value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} autoComplete="off"
+            aria-label="Search commands" placeholder="Search commands, sessions, or projects…" value={query} onChange={(e) => { setQuery(e.target.value); setIndex(0); }} spellCheck={false} autoComplete="off"
           />
           <Kbd>Esc</Kbd>
         </div>
         <div className="palette__list" id="palette-list" role="listbox" ref={listRef} aria-label="Commands">
-          {results.length === 0 ? <p className="palette__empty" role="status" aria-live="polite">No matching commands.</p> : null}
+          {results.length === 0 ? <p className="palette__empty" role="status">No matching commands. Try a project, session, or command name.</p> : null}
           {results.map((c, i) => {
             const showGroup = c.group !== lastGroup && !query;
             lastGroup = c.group;
@@ -124,16 +126,20 @@ export function Palette() {
                 {showGroup ? <div className="menu__section" role="presentation">{c.group}</div> : null}
                 <div
                   id={`cmd-${c.id}`} role="option" aria-selected={i === index} aria-disabled={Boolean(c.disabled)} title={c.disabled}
-                  className={cx('cmd', i === index && 'is-selected', c.disabled && 'is-disabled')} onMouseMove={() => setIndex(i)} onClick={() => { if (!c.disabled) c.run(); }}
+                  className={cx('cmd', i === index && 'is-selected', c.disabled && 'is-disabled')} onMouseMove={() => { if (!c.disabled) setIndex(i); }} onClick={() => { if (!c.disabled) c.run(); }}
                 >
                   <span className="cmd__icon">{c.icon}</span>
                   <span className="cmd__label">{c.label}</span>
-                  {c.disabled ? <span className="cmd__hint">{c.disabled}</span> : c.hint ? <span className="cmd__hint">{c.hint}</span> : null}
+                  {c.disabled || c.hint ? <span className="cmd__hint" title={c.disabled ?? c.hint}>{c.disabled ?? c.hint}</span> : null}
                   {i === index && !c.disabled ? <CornerDownLeft size={12} aria-hidden="true" /> : null}
                 </div>
               </div>
             );
           })}
+        </div>
+        <div className="palette__keys" aria-hidden="true">
+          <span><Kbd>↑</Kbd><Kbd>↓</Kbd> Navigate</span>
+          <span><Kbd>Enter</Kbd> Open</span>
         </div>
       </div>
     </Modal>
