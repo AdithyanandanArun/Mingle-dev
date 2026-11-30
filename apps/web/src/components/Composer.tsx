@@ -8,6 +8,7 @@ import { cx } from '../lib/format';
 import { SelectMenu } from './SelectMenu';
 import { inferComposerIntent } from '../lib/composerIntent';
 import { ContextUsage } from './composer/ContextUsage';
+import './composer/composer-ux.css';
 import { ModelPicker } from './ModelPicker';
 import { Popover } from './git/Popover';
 import { UsagePanel } from './UsagePanel';
