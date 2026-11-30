@@ -1,7 +1,7 @@
 .select-menu__trigger {
   display: inline-flex; align-items: center; justify-content: space-between; gap: 12px;
   min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--line);
-  border-radius: 7px; background: var(--bg-surface); color: var(--fg-0); text-align: left; font-size: 13px;
+  border-radius: 7px; background: var(--bg-surface); color: var(--fg-0); text-align: left; font-size: calc(13px * var(--font-scale));
   transition: border-color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
 }
 .select-menu__trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -16,18 +16,18 @@
   box-shadow: var(--shadow-pop); animation: pop-in var(--motion-overlay) var(--ease-out) both; transform-origin: top center;
 }
 .select-menu__popup.is-closing { pointer-events: none; animation: pop-out var(--motion-overlay) var(--ease-out) both; }
-.select-menu__group { padding: 8px 9px 5px; font-size: 11px; color: var(--fg-2); font-weight: 500; }
+.select-menu__group { padding: 8px 9px 5px; font-size: max(11px, calc(11px * var(--font-scale))); color: var(--fg-2); font-weight: 500; }
 .select-menu__popup > div + div:has(> .select-menu__group) { margin-top: 5px; padding-top: 3px; border-top: 1px solid var(--line); }
 .select-menu__option {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 33px;
-  padding: 7px 9px; border-radius: 6px; color: var(--fg-1); font-size: 13px; cursor: pointer; line-height: 1.35;
+  padding: 7px 9px; border-radius: 6px; color: var(--fg-1); font-size: calc(13px * var(--font-scale)); cursor: pointer; line-height: 1.35;
   transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
 .select-menu__option > span { min-width: 0; overflow-wrap: anywhere; }
 .select-menu__option-copy { display: grid; gap: 2px; }
 .select-menu__option-copy > span { display: flex; align-items: center; gap: 6px; }
-.select-menu__option-copy small { color: var(--fg-2); font-size: 11px; line-height: 1.35; }
-.select-menu__option-copy .select-menu__badge { flex: none; padding: 0 3px; border: 1px solid var(--line-strong); border-radius: 3px; font-size: 10px; }
+.select-menu__option-copy small { color: var(--fg-2); font-size: max(11px, calc(11px * var(--font-scale))); line-height: 1.35; }
+.select-menu__option-copy .select-menu__badge { flex: none; padding: 0 3px; border: 1px solid var(--line-strong); border-radius: 3px; font-size: max(10px, calc(10px * var(--font-scale))); }
 .select-menu__option > svg { flex: none; color: var(--fg-0); }
 .select-menu__option.is-active { background: var(--bg-active); color: var(--fg-0); }
 .select-menu__option.is-selected { color: var(--fg-0); }

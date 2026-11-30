@@ -195,7 +195,7 @@
 .msg__main { flex: 1; min-width: 0; }
 .msg__meta { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: var(--text-xs); color: var(--fg-3); }
 .msg__meta strong { color: var(--fg-0); font-size: var(--text-sm); font-weight: 600; }
-.msg__content { font-size: 14px; line-height: 1.7; color: var(--fg-0); overflow-wrap: anywhere; }
+.msg__content { font-size: calc(14px * var(--font-scale)); line-height: 1.7; color: var(--fg-0); overflow-wrap: anywhere; }
 .msg__content.is-live .md > :last-child::after { content: ''; display: inline-block; width: 7px; height: 14px; margin-left: 3px; vertical-align: -2px; border-radius: 2px; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
 .sysmsg { display: flex; gap: 9px; align-items: flex-start; justify-content: center; font-size: var(--text-xs); color: var(--fg-2); padding: 2px 12px; }
 .sysmsg svg { margin-top: 3px; flex: none; }
@@ -226,7 +226,7 @@
 .composer { background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-md); transition: border-color var(--dur-fast); }
 .composer:focus-within { border-color: var(--line-strong); }
 .composer.is-blocked { opacity: 0.92; }
-.composer__input { display: block; width: 100%; resize: none; border: 0; background: transparent; padding: 14px 16px 6px; font-size: 14px; line-height: 1.6; max-height: 260px; color: var(--fg-0); }
+.composer__input { display: block; width: 100%; resize: none; border: 0; background: transparent; padding: 14px 16px 6px; font-size: calc(14px * var(--font-scale)); line-height: 1.6; max-height: 260px; color: var(--fg-0); }
 .composer__input::placeholder { color: var(--fg-3); }
 .composer__input:focus { outline: none; }
 .composer__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px 10px 12px; }
@@ -257,7 +257,7 @@
 .md__image { max-width: 100%; height: auto; }
 .md table { border-collapse: collapse; font-size: 0.93em; } .md th, .md td { padding: 6px 12px; border: 1px solid var(--line); text-align: left; } .md th { background: var(--bg-surface); }
 .codeblock { position: relative; margin: 0 0 1em; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--bg-inset); overflow: hidden; }
-.codeblock pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-size: 12.5px; line-height: 1.65; }
+.codeblock pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-size: calc(12.5px * var(--font-scale)); line-height: 1.65; }
 .codeblock code { font-family: var(--font-mono); color: var(--fg-0); }
 .codeblock__copy { position: absolute; top: 7px; right: 7px; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-surface); color: var(--fg-2); font-size: var(--text-2xs); opacity: 0; transition: opacity var(--dur-fast); }
 .codeblock:hover .codeblock__copy, .codeblock__copy:focus-visible { opacity: 1; }
@@ -288,7 +288,7 @@
 .add { color: var(--ok); font-weight: 600; } .del { color: var(--err); font-weight: 600; }
 .diff__body-frame { display: grid; grid-template-rows: 1fr; min-height: 0; overflow: hidden; transition: grid-template-rows var(--motion-overlay) var(--ease-out); }
 .diff__body-frame.is-closing { grid-template-rows: 0fr; pointer-events: none; }
-.diff__body { min-height: 0; overflow-x: auto; font-size: 11.5px; line-height: 1.6; animation: fade-up var(--motion-ui) var(--ease-out) both; }
+.diff__body { min-height: 0; overflow-x: auto; font-size: max(11.5px, calc(11.5px * var(--font-scale))); line-height: 1.6; animation: fade-up var(--motion-ui) var(--ease-out) both; }
 .diff__body-frame.is-closing .diff__body { animation: fade-out var(--motion-overlay) var(--ease-standard) both; }
 .dl { display: grid; grid-template-columns: 38px 38px 14px minmax(max-content, 1fr); min-width: 100%; width: max-content; }
 .dl__no { text-align: right; padding-right: 8px; color: var(--fg-3); user-select: none; font-family: var(--font-mono); }
@@ -389,7 +389,7 @@ a.ibtn.is-disabled { opacity: 0.4; pointer-events: none; }
 .react-flow { --xy-background-color: var(--bg-app); --xy-background-pattern-color: var(--line); --xy-edge-stroke: var(--fg-3); --xy-controls-button-background-color: var(--bg-surface); --xy-controls-button-color: var(--fg-1); --xy-controls-button-border-color: var(--line); --xy-edge-label-background-color: var(--bg-app); --xy-edge-label-color: var(--fg-2); --xy-handle-background-color: var(--fg-3); --xy-handle-border-color: var(--bg-app); background: var(--bg-app) !important; }
 .react-flow__node { cursor: pointer; }
 .react-flow__handle { width: 6px; height: 6px; min-width: 0; min-height: 0; }
-.react-flow__edge-text { font-size: 10px; font-family: var(--font-sans); }
+.react-flow__edge-text { font-size: max(10px, calc(10px * var(--font-scale))); font-family: var(--font-sans); }
 .edge-assign .react-flow__edge-path { stroke: var(--accent); stroke-width: 1.6; }
 .edge-dep .react-flow__edge-path { stroke: var(--fg-3); stroke-dasharray: 5 4; stroke-width: 1.4; }
 .edge-handoff .react-flow__edge-path { stroke: var(--ok); stroke-width: 1.8; }

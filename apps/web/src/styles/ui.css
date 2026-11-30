@@ -28,7 +28,7 @@
 
 .kbd {
   display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px;
-  border: 1px solid var(--line); background: var(--bg-inset); color: var(--fg-2); font-size: 10.5px; line-height: 1;
+  border: 1px solid var(--line); background: var(--bg-inset); color: var(--fg-2); font-size: max(10.5px, calc(10.5px * var(--font-scale))); line-height: 1;
 }
 .badge {
   display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 999px;
@@ -116,7 +116,7 @@
 .modal--sheet { width: min(560px, 100vw); max-height: none; height: 100%; border-radius: 0; border-width: 0 0 0 1px; animation: slide-in var(--motion-overlay) var(--ease-out) both; }
 .modal--palette { width: min(620px, 100%); }
 .modal__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 24px 18px; border-bottom: 1px solid var(--line-soft); }
-.modal__head h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.modal__head h2 { font-size: calc(18px * var(--font-scale)); font-weight: 600; letter-spacing: -0.01em; }
 .modal__head p { margin-top: 7px; line-height: 1.65; max-width: 390px; font-size: var(--text-sm); color: var(--fg-2); }
 .modal__body { padding: 22px 24px; overflow: auto; min-height: 0; flex: 1; }
 .modal--palette .modal__body { padding: 0; }
@@ -143,7 +143,7 @@
 .menu__icon { display: grid; place-items: center; color: var(--fg-2); }
 .menu__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu__hint { color: var(--fg-3); font-size: var(--text-xs); }
-.menu__section { padding: 8px 9px 4px; font-size: 11px; letter-spacing: 0; color: var(--fg-3); font-weight: 600; }
+.menu__section { padding: 8px 9px 4px; font-size: max(11px, calc(11px * var(--font-scale))); letter-spacing: 0; color: var(--fg-3); font-weight: 600; }
 .menu__sep { height: 1px; background: var(--line-soft); margin: 5px 4px; }
 
 /* Toasts */
