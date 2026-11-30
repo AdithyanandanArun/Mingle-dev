@@ -1,4 +1,4 @@
-.agent-presence.single-subagents { right: 14px; top: 54px; }
+.single-subagents__panel > h3 { margin-bottom: 6px; }
 .single-subagents__preview { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; color: var(--fg-2); font-size: var(--text-2xs); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .single-subagents__elapsed { color: var(--fg-2); font-size: var(--text-2xs); }
 .single-subagents__cancel { display: inline-flex; align-items: center; gap: 3px; width: fit-content; padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-panel); color: var(--fg-2); font-size: var(--text-2xs); cursor: pointer; }
@@ -11,7 +11,7 @@
 .single-subagents .agent-presence__row.is-interrupted .agent-presence__state { color: var(--fg-2); }
 @keyframes single-subagent-spin { to { transform: rotate(360deg); } }
 
-.subagent-transcript-links { display: grid; gap: 6px; min-width: 0; margin: -14px 0 0 auto; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--bg-raised) 62%, transparent); }
+.subagent-transcript-links { display: grid; gap: 6px; min-width: 0; margin: 4px 0 0 auto; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--bg-raised) 62%, transparent); }
 .subagent-transcript-links > summary { width: fit-content; color: var(--fg-2); font-size: var(--text-2xs); cursor: pointer; }
 .subagent-transcript-links__list { display: flex; flex-wrap: wrap; gap: 6px; }
 .subagent-transcript-links__list button { display: inline-flex; align-items: center; gap: 3px; max-width: 220px; overflow: hidden; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-panel); color: var(--blue-strong); font-size: var(--text-2xs); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -36,21 +36,15 @@
 .single-subagent-view__inner .run-tool { width: 100%; }
 
 @media (max-width: 600px) {
-  .single-subagents { right: 8px; top: 8px; }
   .single-subagent-view__head { padding-inline: 14px; }
   .single-subagent-view__inner { padding-inline: 14px; }
-  .subagent-transcript-links { margin-top: -10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .single-subagents__spinner { animation: none; }
 }
 
-/* Delegated subagents show a handle, status, provider/model and a result preview: give the expanded rail room for them. */
-.agent-presence.single-subagents.is-expanded { width: min(320px, calc(100% - 24px)); }
-
 .single-subagents__rows { margin: 0; padding: 0; list-style: none; }
-.single-subagents__empty { margin: 0; padding: 9px 1px; color: var(--fg-3); font-size: var(--text-xs); }
 .single-subagents__history { min-width: 0; border-top: 1px solid var(--line-soft); }
 .single-subagents__history > summary { padding: 9px 1px; color: var(--fg-2); font-size: var(--text-xs); cursor: pointer; }
 .single-subagents__history > summary > span { float: right; padding-left: 8px; color: var(--fg-3); font-variant-numeric: tabular-nums; }

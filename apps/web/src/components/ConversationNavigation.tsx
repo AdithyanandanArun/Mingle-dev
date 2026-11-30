@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message, SessionRun, ToolCall } from '@mingle/contracts';
 import { Bookmark, Search, X } from 'lucide-react';
+import { conversationPreview as preview } from '../lib/conversation';
 
 type SavedBookmark = { messageId: string; createdAt: string };
 const BOOKMARK_LIMIT = 80;
@@ -40,12 +41,6 @@ function readBookmarks(projectId: string, sessionId: string): SavedBookmark[] {
     return bookmarks;
   } catch { return []; }
 }
-function preview(text: string) {
-  return text.replace(/\s+/g, ' ').trim()
-    .replace(/\b(?:api[_-]?key|token|secret|password|authorization|bearer)\s*[:=]\s*[^\s,;]{6,}/gi, '[redacted]')
-    .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/g, '[redacted]')
-    .replace(/:\/\/[^\s/:]+:[^\s/@]+@/g, '://[redacted]@').slice(0, 120);
-}
 
 export function ConversationNavigation({ projectId, sessionId, messages, runs, calls, hasOlder, onLoadOlder }: {
   projectId: string; sessionId: string; messages: readonly Message[]; runs: readonly SessionRun[]; calls: readonly ToolCall[]; hasOlder: boolean; onLoadOlder: () => void;
@@ -74,6 +69,22 @@ export function ConversationNavigation({ projectId, sessionId, messages, runs, c
     if (!open) return;
     const frame = requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent | FocusEvent) => {
+      if (event.target instanceof Element && !section.current?.contains(event.target) &&
+          (event.type === 'pointerdown' || event.target.closest('.single-subagents'))) {
+        navigation.current++;
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
   }, [open]);
   useEffect(() => {
     const find = (event: KeyboardEvent) => {
@@ -110,6 +121,11 @@ export function ConversationNavigation({ projectId, sessionId, messages, runs, c
     catch { setNotice('Could not save bookmark in this browser.'); }
   };
   const remove = (id: string) => { const next = bookmarks.filter((item) => item.messageId !== id); try { localStorage.setItem(key(projectId, sessionId), JSON.stringify(next)); setBookmarks(next); } catch { setNotice('Could not update bookmarks in this browser.'); } };
+  const close = () => {
+    navigation.current++;
+    setOpen(false);
+    trigger.current?.focus();
+  };
   const landmarks = useMemo(() => {
     if (!open) return [];
     const byId = new Map(messages.map((message) => [message.id, message]));
@@ -121,10 +137,15 @@ export function ConversationNavigation({ projectId, sessionId, messages, runs, c
         ...calls.filter((call) => call.runId === run.id).slice(0, 20).map((call) => ({ id: message.id, callId: call.id, label: `Tool · ${call.name} · ${call.status}`, runId: run.id, kind: 'tool' as const }))] : [];
     }).slice(0, 100);
   }, [messages, open, runs, calls]);
-  return <section ref={section} className="conversation-nav" aria-label="Conversation navigation">
-    <button ref={trigger} type="button" className="btn btn--secondary btn--sm" aria-keyshortcuts="Control+f Meta+f" aria-controls={`conversation-nav-${sessionId}`} aria-expanded={open} onClick={() => { navigation.current++; setOpen(!open); setNotice(''); }}><Search size={13} /> Find & bookmarks</button>
-    {open ? <div id={`conversation-nav-${sessionId}`} className="conversation-nav__panel" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); navigation.current++; setOpen(false); trigger.current?.focus(); } }}>
-      <div className="conversation-nav__heading"><strong>Conversation navigation</strong><button type="button" aria-label="Close conversation navigation" onClick={() => { navigation.current++; setOpen(false); trigger.current?.focus(); }}><X size={14} /></button></div>
+  return <section ref={section} className="conversation-nav" aria-label="Conversation navigation" onKeyDown={(event) => {
+    if (!open || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  }}>
+    <button ref={trigger} type="button" className="conversation-tool" aria-label="Find & bookmarks" title="Find & bookmarks" aria-keyshortcuts="Control+f Meta+f" aria-controls={`conversation-nav-${sessionId}`} aria-expanded={open} onClick={() => { navigation.current++; setOpen(!open); setNotice(''); }}><Search size={14} aria-hidden="true" /> Find</button>
+    {open ? <div id={`conversation-nav-${sessionId}`} className="conversation-popover conversation-nav__panel">
+      <div className="conversation-nav__heading"><h3>Find in conversation</h3><button type="button" aria-label="Close find" onClick={close}><X size={14} aria-hidden="true" /></button></div>
       <label className="sr-only" htmlFor={`conversation-search-${sessionId}`}>Search loaded messages</label>
       <input ref={search} id={`conversation-search-${sessionId}`} type="search" maxLength={200} value={query} placeholder="Search loaded messages" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
         if (event.key !== 'Enter' || event.nativeEvent.isComposing || !results.length) return;
@@ -135,10 +156,10 @@ export function ConversationNavigation({ projectId, sessionId, messages, runs, c
       }} />
       <p className="conversation-nav__scope">Search loaded messages only · {messages.length.toLocaleString()} loaded</p>
       {query.trim() ? <p className="conversation-nav__scope" role="status">{totalMatches === 0 ? 'No matching loaded messages.' : `${activeResult >= 0 ? `Result ${activeResult + 1} of ` : ''}${totalMatches} matching messages${totalMatches > 100 ? ' · showing the first 100' : ''}. Enter for next, Shift+Enter for previous.`}</p> : null}
-      {hasOlder ? <button type="button" className="conversation-nav__load" onClick={onLoadOlder}>Load older messages to expand search scope</button> : null}
+      {hasOlder ? <button type="button" className="conversation-nav__load" onClick={onLoadOlder}>Load older messages</button> : null}
       {query.trim() ? <ul aria-label="Search results">{results.map((message) => <li key={message.id}><button type="button" onClick={() => jump(message.id)}>{message.role} · {preview(message.content) || message.id}</button><button type="button" aria-label={`Bookmark message ${message.id}`} onClick={() => save(message)}><Bookmark size={13} /></button></li>)}</ul> : null}
-      <h4>Bookmarks</h4>{bookmarks.length ? <ul>{bookmarks.map((item) => <li key={item.messageId}><button type="button" onClick={() => jump(item.messageId)}>{messages.find((message) => message.id === item.messageId) ? preview(messages.find((message) => message.id === item.messageId)!.content) || item.messageId : `Message · ${item.messageId}`}</button><button type="button" aria-label="Remove bookmark" onClick={() => remove(item.messageId)}><X size={13} /></button></li>)}</ul> : <p className="conversation-nav__scope">No bookmarks for this conversation.</p>}
-      {landmarks.length ? <><h4>Tasks, tools & changes</h4><ul>{landmarks.map((item, index) => <li key={`${item.runId}:${item.kind}:${index}`}><button type="button" onClick={() => jump(item.id, item.runId, 'callId' in item ? item.callId : undefined, 'review' in item ? item.review : false, 'changes' in item && item.changes)}>{item.label}</button></li>)}</ul></> : null}
+      <h4>Bookmarks</h4>{bookmarks.length ? <ul>{bookmarks.map((item) => <li key={item.messageId}><button type="button" onClick={() => jump(item.messageId)}>{messages.find((message) => message.id === item.messageId) ? preview(messages.find((message) => message.id === item.messageId)!.content) || item.messageId : `Message · ${item.messageId}`}</button><button type="button" aria-label="Remove bookmark" onClick={() => remove(item.messageId)}><X size={13} /></button></li>)}</ul> : <p className="conversation-nav__scope">No saved messages</p>}
+      {landmarks.length ? <details className="conversation-nav__landmarks"><summary>Tasks, tools & changes</summary><ul>{landmarks.map((item, index) => <li key={`${item.runId}:${item.kind}:${index}`}><button type="button" onClick={() => jump(item.id, item.runId, 'callId' in item ? item.callId : undefined, 'review' in item ? item.review : false, 'changes' in item && item.changes)}>{item.label}</button></li>)}</ul></details> : null}
       {notice ? <p role="status" className="conversation-nav__scope">{notice}{notice.includes('not loaded') && hasOlder ? <> <button type="button" onClick={onLoadOlder}>Load older messages</button></> : null}</p> : null}
     </div> : null}
   </section>;

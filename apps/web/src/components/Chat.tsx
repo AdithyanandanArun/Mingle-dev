@@ -23,6 +23,7 @@ import { useSessionHistory } from '../lib/sessionHistoryHooks';
 import { captureReaderAnchor, restoreReaderAnchor, type ReaderAnchor } from '../lib/readerAnchor';
 import { SessionHistoryControl } from './SessionHistoryControl';
 import { ConversationNavigation } from './ConversationNavigation';
+import { MessageJumpRail } from './MessageJumpRail';
 import { loadReaderPosition, saveReaderPosition, type SavedReaderPosition } from '../lib/conversationPersistence';
 
 /** How long after prepending history the reader's row is kept in place while deferred rows settle to their real height. */
@@ -64,7 +65,6 @@ function TeammateConsentBanner({ projectId }: { projectId: string }) {
 function SingleSessionPane() {
   const project = useProject();
   const session = useActiveSession();
-  const contextOpen = useMingle((state) => state.contextOpen);
   const hasSessions = useMingle((s) => s.boot?.sessions.some((x) => x.projectId === s.activeProjectId) ?? false);
   const sessionId = session?.id;
   // Token deltas are followed by the one streaming row, not here: this pane only sees which buffers exist.
@@ -150,6 +150,16 @@ function SingleSessionPane() {
   const readerAnchor = useRef<ReaderAnchor | null>(null);
   const settleAnchor = useRef<{ anchor: ReaderAnchor; until: number } | null>(null);
   const stopSettling = useCallback(() => { settleAnchor.current = null; }, []);
+  const jumpToMessage = (id: string) => {
+    const target = scroller.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+    if (!target) return;
+    stopSettling();
+    markScrollIntent();
+    stick.current = false;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'center' });
+  };
   useEffect(() => {
     const flushReaderPosition = () => {
       const pending = pendingReaderSave.current;
@@ -260,17 +270,22 @@ function SingleSessionPane() {
 
   const hasHistory = hasConversation || history.hasMore || runs.length > 0;
   const starting = !hasHistory && history.phase === 'idle' && session.status === 'idle' && !pending.length && !selectedSubagent;
+  const canFind = !starting && !selectedSubagent && (hasHistory || messages.length > 0);
+  const hasSubagents = subagents.length > 0 || delegatedSubagents.length > 0;
   return (
     <div className={starting ? 'chat chat--new' : 'chat'}>
       {project ? <TeammateConsentBanner projectId={project.id} /> : null}
-      <SubagentRail hidden={contextOpen} subagents={subagents} delegated={delegatedSubagents} provider={session.provider} onOpen={setSelectedSubagentId}
-        onOpenDelegated={(item) => useMingle.getState().selectSession(item.childSessionId)}
-        onCancel={(item) => void api.cancelSubagent(item.id).then(() => useMingle.getState().refreshNow()).catch((error) => useMingle.getState().toast('error', errorMessage(error)))} />
-      {selectedSubagent ? <>
+      {canFind || hasSubagents ? <div className="chat__tools" aria-label="Conversation tools" role="group">
+        {hasSubagents ? <SubagentRail key={session.id} subagents={subagents} delegated={delegatedSubagents} provider={session.provider} onOpen={setSelectedSubagentId}
+          onOpenDelegated={(item) => useMingle.getState().selectSession(item.childSessionId)}
+          onCancel={(item) => void api.cancelSubagent(item.id).then(() => useMingle.getState().refreshNow()).catch((error) => useMingle.getState().toast('error', errorMessage(error)))} /> : null}
+        {canFind ? <ConversationNavigation key={session.id} projectId={project.id} sessionId={session.id} messages={allMessages?.filter((message) => message.sessionId === session.id && message.kind !== 'subagent-result') ?? []} runs={runs} calls={sessionToolCalls} hasOlder={history.hasMore} onLoadOlder={loadOlderMessages} /> : null}
+      </div> : null}
+      {selectedSubagent ?
         <SubagentChatView key={selectedSubagent.id} subagent={selectedSubagent} provider={session.provider} calls={sessionToolCalls} onBack={closeSubagent} />
-      </> : <>
+      : <>
       <div className="chat__history">
-      {hasHistory || (!starting && messages.length > 0) ? <ConversationNavigation key={`${project.id}:${session.id}`} projectId={project.id} sessionId={session.id} messages={allMessages?.filter((message) => message.sessionId === session.id && message.kind !== 'subagent-result') ?? []} runs={runs} calls={sessionToolCalls} hasOlder={history.hasMore} onLoadOlder={loadOlderMessages} /> : null}
+      <MessageJumpRail key={session.id} messages={messages} onJump={jumpToMessage} />
       <div
         className="chat__scroll" ref={scroller} onWheel={() => { stopSettling(); markScrollIntent(); }} onTouchStart={() => { stopSettling(); markScrollIntent(); }} onPointerDown={() => { stopSettling(); markScrollIntent(); }} onKeyDown={() => { stopSettling(); markScrollIntent(); }} role="log" aria-live="polite" aria-label={`Conversation with ${session.name}`}
         onScroll={(e) => {

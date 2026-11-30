@@ -1,0 +1,85 @@
+.chat__history { container-type: inline-size; }
+
+.message-jump {
+  position: absolute;
+  z-index: 3;
+  inset-inline-start: max(4px, calc((100% - var(--conversation-width)) / 2 - 34px));
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  display: none;
+  max-height: min(288px, calc(100% - 48px));
+}
+
+@container (min-width: 900px) {
+  .message-jump { display: flex; }
+}
+
+.message-jump__list {
+  width: 40px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.message-jump__marker {
+  display: flex;
+  width: 100%;
+  height: 24px;
+  align-items: center;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg-3);
+}
+
+.message-jump__marker span {
+  width: 10px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: left center;
+  transition: transform 160ms var(--ease-out), background-color 120ms ease-out;
+}
+
+.message-jump__marker:is(:hover, :focus-visible) { color: var(--fg-0); }
+.message-jump__marker:is(:hover, :focus-visible) span { transform: scaleX(2.4); }
+.message-jump li:has(+ li > .message-jump__marker:is(:hover, :focus-visible)) span,
+.message-jump li:has(> .message-jump__marker:is(:hover, :focus-visible)) + li span { transform: scaleX(1.55); }
+
+.message-jump__marker:focus-visible { outline-offset: -2px; }
+
+.message-jump__hint {
+  position: absolute;
+  inset-inline-start: calc(100% + 4px);
+  width: 268px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-4px, -50%);
+  transition: opacity 120ms ease-out, transform 150ms var(--ease-out), inset-block-start 150ms var(--ease-out), visibility 150ms;
+}
+
+.message-jump__hint[data-visible='true'] {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(0, -50%);
+}
+
+.message-jump__hint strong { display: block; color: var(--fg-0); }
+.message-jump__hint span { display: block; margin-block-start: 4px; color: var(--fg-1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .message-jump__marker span, .message-jump__hint { transition: none; }
+}

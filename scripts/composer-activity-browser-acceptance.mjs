@@ -231,16 +231,53 @@ try {
     assert.equal(await page.locator('.chat').count(), 1, 'real SessionPane chat root');
   }));
 
-  await test('standalone subagent rail floats top-right and is not embedded in the strip', () => withPage({ setup: () => { world.nativeChild = 'running'; world.delegated = [delegatedRecord()]; } }, async ({ page, shot, ui: u }) => {
+  await test('subagents and find share one row and stay out of the composer', () => withPage({ setup: () => { world.nativeChild = 'running'; world.delegated = [delegatedRecord()]; } }, async ({ page, shot, ui: u }) => {
     await u.rail.waitFor();
     assert.equal(await u.rail.evaluate((node) => node.classList.contains('single-subagents--embedded')), false, 'rail is standalone');
     assert.equal(await u.rail.evaluate((node) => node.closest('.status-bar, [data-activity-strip], .session-progress') === null), true, 'rail is outside the strip');
-    assert.match(await u.rail.evaluate((node) => getComputedStyle(node).position), /^(absolute|fixed)$/, 'rail floats');
-    const [rail, chat] = [await u.boxOf(u.rail), await u.boxOf(page.locator('.chat'))];
-    assert.ok(chat.right - rail.right >= -1 && chat.right - rail.right <= 40, `rail is right-aligned: ${JSON.stringify({ rail, chat })}`);
-    assert.ok(rail.top - chat.top <= 80, 'rail sits in the top band of the conversation');
+    assert.equal(await u.toggle.getAttribute('aria-expanded'), 'false', 'subagents start collapsed on a wide display');
+    const [rail, find, toolbar] = await Promise.all([
+      u.boxOf(u.rail), u.boxOf(page.locator('.conversation-nav')), u.boxOf(page.locator('.chat__tools')),
+    ]);
+    assert.equal(rail.top, find.top, 'find and subagents share a row');
+    assert.ok(toolbar.bottom - toolbar.top <= 44, 'the toolbar stays compact');
     await u.noOverlap(u.rail, u.input);
-    await shot('standalone-rail-top-right');
+    await shot('compact-conversation-toolbar');
+  }));
+
+  await test('message markers preview and focus loaded turns by pointer and keyboard', () => withPage({
+    viewport: { width: 1440, height: 900 },
+    setup: () => {
+      world.messages = [
+        { id: 'jump-first-reply', sessionId: SESSION, role: 'assistant', content: 'Example first response', createdAt: iso(Date.now() - 90_000) },
+        { id: 'jump-second-user', sessionId: SESSION, role: 'user', content: 'Example follow-up', createdAt: iso(Date.now() - 60_000) },
+        { id: 'jump-second-reply', sessionId: SESSION, role: 'assistant', content: 'Example second response', createdAt: iso(Date.now() - 30_000) },
+      ];
+    },
+  }, async ({ page }) => {
+    const rail = page.getByRole('navigation', { name: 'Jump to message' });
+    const [first, second] = await rail.getByRole('button').all();
+    const hint = rail.locator('.message-jump__hint');
+    await first.hover();
+    await hint.getByText('Example first response').waitFor();
+    assert.equal(await first.locator('span').evaluate((el) => getComputedStyle(el).transform), 'matrix(2.4, 0, 0, 1, 0, 0)', 'hovered marker expands');
+    assert.equal(await hint.evaluate((el) => getComputedStyle(el).transitionDuration), '0s', 'reduced motion disables preview animation');
+    await first.focus();
+    await first.press('ArrowDown');
+    assert.equal(await second.evaluate((el) => el === document.activeElement), true, 'arrow navigation moves focus');
+    await hint.getByText('Example second response').waitFor();
+    await second.press('Escape');
+    await hint.waitFor({ state: 'hidden' });
+    await second.press('Enter');
+    assert.equal(await page.locator('[data-message-id="jump-second-user"]').evaluate((node) => {
+      const row = node.getBoundingClientRect();
+      const scroll = node.closest('.chat__scroll').getBoundingClientRect();
+      return node === document.activeElement && row.top < scroll.bottom && row.bottom > scroll.top;
+    }), true, 'activation focuses and reveals the exact message');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await rail.isVisible(), false, 'the rail keeps clear of the transcript on phones');
+    await page.getByRole('button', { name: 'Find & bookmarks' }).click();
+    await page.getByRole('searchbox', { name: 'Search loaded messages' }).waitFor();
   }));
 
   await test('rail toggle is pointer-reachable over the conversation controls', () => withPage({ setup: () => { world.nativeChild = 'running'; } }, async ({ shot, ui: u }) => {
@@ -262,6 +299,7 @@ try {
     await page.keyboard.press('Space');
     assert.equal(await u.toggle.getAttribute('aria-expanded'), 'true', 'keyboard Space expands');
     await u.input.fill('Keep my draft');
+    await u.expandRail();
     await nativeOpen(page, 'Running').focus();
     await page.keyboard.press('Enter');
     await page.locator('.single-subagent-view').waitFor();
@@ -295,6 +333,7 @@ try {
     await u.rail.getByText('Example inspectable helper result.', { exact: true }).waitFor();
     await shot('finished-helper-history');
     await page.getByRole('button', { name: /Find.*bookmarks/i }).click();
+    assert.equal(await u.toggle.getAttribute('aria-expanded'), 'false', 'opening find closes agent history');
     const search = page.getByRole('searchbox');
     await search.fill('Example private handoff payload');
     assert.equal(await page.getByRole('list', { name: 'Search results', exact: true }).locator('li').count(), 0);

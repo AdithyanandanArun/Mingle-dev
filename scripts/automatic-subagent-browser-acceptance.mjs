@@ -188,13 +188,19 @@ async function main() {
     const section = (label) => [...node.querySelectorAll('details.single-subagents__history')].find((item) => item.querySelector('summary')?.textContent.includes(label));
     const count = (label) => Number(section(label)?.querySelector('summary > span')?.textContent ?? 0);
     return {
-      header: node.querySelector('.agent-presence__head > span')?.textContent.trim() ?? null,
+      header: node.querySelector('[role=status]')?.textContent.match(/^\d+ live/)?.[0] ?? null,
       live: node.querySelectorAll('ul[aria-label="Live subagents"] > li').length,
       finished: count('Finished'),
       unsuccessful: count('Cancelled / failed'),
     };
   });
+  const expandRail = async () => {
+    const expand = rail.getByRole('button', { name: 'Expand subagents' });
+    if (await expand.count()) await expand.click();
+  };
   const expectRail = async (expected) => {
+    await rail.waitFor();
+    await expandRail();
     let actual = null;
     try {
       await waitFor(async () => {
@@ -292,7 +298,7 @@ async function main() {
     await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
     assert.equal(await page.locator('.composer textarea').inputValue(), 'Keep my draft');
   });
-  await test('model-callable Mingle delegation appears in the floating bubble independently of progress', async () => {
+  await test('model-callable Mingle delegation appears in the conversation toolbar independently of progress', async () => {
     fixture = null; await refresh();
     assert.equal(await rail.count(), 0);
     fixture = (boot) => {
@@ -302,9 +308,10 @@ async function main() {
         status: 'running', requestedBy: 'agent', startedAt: at, endedAt: null, resultPreview: null, error: null, resultDelivered: false }];
     };
     await refresh();
+    await rail.waitFor();
+    await expandRail();
     await rail.getByRole('button', { name: 'Open @example-reviewer subagent session', exact: true }).waitFor();
-    if (await rail.getByRole('button', { name: 'Expand subagents' }).count()) await rail.getByRole('button', { name: 'Expand subagents' }).click();
-    assert.equal(await rail.getByRole('button', { name: /^(Expand|Collapse) subagents$/ }).count(), 1, 'the floating bubble owns helper expansion');
+    assert.equal(await rail.getByRole('button', { name: /^(Expand|Collapse) subagents$/ }).count(), 1, 'the conversation toolbar owns helper expansion');
     assert.equal(await page.locator('.composer-surface .single-subagents').count(), 0);
     assert.equal(await page.locator('.status-bar').count(), 1);
   });
@@ -382,7 +389,7 @@ async function main() {
     await refresh();
     await expectRail({ header: '0 live', live: 0, finished: 0, unsuccessful: 2 });
     assert.equal(await rail.count(), 1, 'the bubble remains when only history exists');
-    assert.equal(await rail.locator('.single-subagents__empty').textContent(), 'No live subagents');
+    assert.equal(await rail.getByText('No live subagents').count(), 0, 'history opens directly to finished or failed groups');
     // Returning to running only through a refreshed authoritative status; the failed native run never comes back.
     fixture = scene({ native: [{ ...nativeA, status: 'failed' }], delegated: [{ ...delegatedB, status: 'running', childStatus: 'waiting' }] });
     await refresh();

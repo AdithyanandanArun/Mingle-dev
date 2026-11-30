@@ -12,7 +12,7 @@ const { createServer } = await import(pathToFileURL(web.resolve('vite')).href);
 const { chromium } = serverRequire('playwright');
 let server; let browser;
 try {
-  server = await createServer({ configFile: join(root, 'apps/web/vite.config.ts'), root, appType: 'mpa', logLevel: 'error', server: { host: '127.0.0.1', port: 0 },
+  server = await createServer({ configFile: join(root, 'apps/web/vite.config.ts'), root, appType: 'mpa', logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false },
     optimizeDeps: { include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'] },
     resolve: { alias: [
       { find: /^@mingle\/contracts\/stream$/, replacement: join(root, 'packages/contracts/src/stream.ts') },
@@ -47,7 +47,7 @@ try {
   await page.getByRole('button', { name: 'Edit queued message' }).click();
   await page.getByRole('textbox', { name: 'Edit queued message' }).fill('Example edited content');
   await page.getByRole('button', { name: 'Save' }).dblclick();
-  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Edit queued message"]') === null);
+  await page.getByRole('textbox', { name: 'Edit queued message' }).waitFor({ state: 'detached' });
   assert.equal(editCount, 1, 'a busy save cannot be submitted twice');
   assert.equal(await page.getByText('1 skills retained').count(), 1, 'editing text preserves queued skills');
   assert.equal(await page.getByText('1 attachments').count(), 1, 'editing text preserves queued attachments');
@@ -99,11 +99,12 @@ try {
 
   await page.getByRole('button', { name: 'Find & bookmarks' }).click();
   await page.getByRole('button', { name: 'Find & bookmarks' }).click();
-  await page.getByRole('button', { name: 'Load older messages to expand search scope' }).click();
+  await page.getByRole('button', { name: 'Load older messages' }).click();
   await search.fill('older history needle');
   assert.equal(await page.getByRole('button', { name: /Example older history needle/ }).count(), 1, 'loading older history expands search results only after explicit load');
   await page.getByRole('button', { name: 'Bookmark message example-older-message' }).click();
-  await page.getByRole('button', { name: 'Load older messages to expand search scope' }).count().then((n) => assert.equal(n, 0));
+  await page.getByRole('button', { name: 'Load older messages' }).count().then((n) => assert.equal(n, 0));
+  await page.locator('.conversation-nav__landmarks > summary').click();
   await page.getByRole('button', { name: 'Task · Example duplicate phrase: check the parser' }).click();
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-run-review-id') === 'example-run');
   assert.equal(await page.locator('[data-run-review-id="example-run"]').evaluate((el) => document.activeElement === el), true, 'task jumps to the actual review card rendered by TranscriptList');
@@ -124,6 +125,10 @@ try {
   await search.focus();
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button', { name: 'Find & bookmarks' }).evaluate((el) => document.activeElement === el), true, 'Escape closes and returns focus to the trigger');
+  await page.keyboard.press('Control+f');
+  await search.waitFor();
+  await page.getByRole('button', { name: 'Toggle example run' }).click();
+  await search.waitFor({ state: 'detached' });
   assert.deepEqual(errors, [], 'no page errors');
   console.log(JSON.stringify({ status: 'passed', checks: 16, viewportWidths: [900, 390], data: 'explicit Example fixture' }, null, 2));
 } finally { await browser?.close(); await server?.close(); }
