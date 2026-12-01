@@ -1,13 +1,19 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { DelegatedSubagent, Provider } from '@mingle/contracts';
-import { LoaderCircle, Users, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, LoaderCircle, Users, X } from 'lucide-react';
 import { PROVIDER_NAMES } from '../../lib/providers';
 import { subagentStatusLabel, type SubagentRun } from '../../lib/subagents';
+import { cx } from '../../lib/format';
 import { AgentIdentity } from '../group/AgentIdentity';
 import './SubagentStyles.css';
 
+/** Reading column (824px) plus a 340px gutter on each side: the panel docks there without touching the text. */
+const DOCKED_MIN_WIDTH = 824 + 2 * 340;
+/** Below this width the collapsed pill moves into a slim in-flow row above the transcript instead of floating. */
+const IN_FLOW_BELOW_WIDTH = 1180;
+
 export function SubagentRail({
-  subagents, delegated = [], provider, onOpen, onOpenDelegated, onCancel,
+  subagents, delegated = [], provider, onOpen, onOpenDelegated, onCancel, userChoice = null, onUserChoice,
 }: {
   subagents: readonly SubagentRun[];
   delegated?: readonly DelegatedSubagent[];
@@ -15,16 +21,42 @@ export function SubagentRail({
   onOpen: (subagentId: string) => void;
   onOpenDelegated?: (subagent: DelegatedSubagent) => void;
   onCancel?: (subagent: DelegatedSubagent) => void;
+  /** The person's own expand or collapse for this session; null while they have not chosen. */
+  userChoice?: boolean | null;
+  onUserChoice?: (expanded: boolean) => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [width, setWidth] = useState(0);
+  const total = subagents.length + delegated.length;
+
+  // The transcript area is the parent: its width decides between the docked gutter, a floating overlay and an in-flow row.
+  useLayoutEffect(() => {
+    const container = panel.current?.parentElement;
+    if (!container) return;
+    const update = () => setWidth(container.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [total > 0]);
+
+  const liveNative = subagents.filter((item) => item.status === 'running');
+  const liveDelegated = delegated.filter((item) => item.status === 'running');
+  const liveTotal = liveNative.length + liveDelegated.length;
+  const docked = width >= DOCKED_MIN_WIDTH;
+  const inFlow = width > 0 && width < IN_FLOW_BELOW_WIDTH;
+  // Only live work opens the panel by itself, and only where it fits in the gutter. Finished history never opens it.
+  const expanded = total > 0 && (userChoice ?? (liveTotal > 0 && docked));
+  const setExpanded = (next: boolean) => onUserChoice?.(next);
 
   useEffect(() => {
-    if (!expanded) return;
+    // Overlays close on an outside press or focus; the docked panel sits beside the text and stays open.
+    if (!expanded || docked) return;
     const dismiss = (event: PointerEvent | FocusEvent) => {
-      if (event.target instanceof Node && !panel.current?.contains(event.target)) setExpanded(false);
+      if (event.target instanceof Node && !panel.current?.contains(event.target)) onUserChoice?.(false);
     };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('focusin', dismiss);
@@ -32,12 +64,9 @@ export function SubagentRail({
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('focusin', dismiss);
     };
-  }, [expanded]);
+  }, [expanded, docked, onUserChoice]);
 
-  if (subagents.length + delegated.length === 0) return null;
-  const liveNative = subagents.filter((item) => item.status === 'running');
-  const liveDelegated = delegated.filter((item) => item.status === 'running');
-  const liveTotal = liveNative.length + liveDelegated.length;
+  if (total === 0) return null;
   const history = [
     { id: 'finished', label: 'Finished', native: subagents.filter((item) => item.status === 'completed'), delegated: delegated.filter((item) => item.status === 'completed') },
     { id: 'unsuccessful', label: 'Cancelled / failed', native: subagents.filter((item) => item.status === 'failed' || item.status === 'interrupted'), delegated: delegated.filter((item) => item.status === 'failed' || item.status === 'cancelled') },
@@ -81,7 +110,7 @@ export function SubagentRail({
   </>;
 
   return (
-    <section ref={panel} className="single-subagents" aria-label="Subagents"
+    <section ref={panel} className={cx('single-subagents', docked ? 'is-docked' : inFlow ? 'is-inline' : 'is-floating', expanded && 'is-expanded', liveTotal > 0 && 'is-live')} aria-label="Subagents"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !expanded) return;
         event.preventDefault();
@@ -90,12 +119,13 @@ export function SubagentRail({
         trigger.current?.focus();
       }}>
       <span className="sr-only" role="status">{announcement}</span>
-      <button ref={trigger} type="button" className="conversation-tool" aria-label={expanded ? 'Collapse subagents' : 'Expand subagents'} aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(!expanded)}>
-        <Users size={14} aria-hidden="true" /> Subagents
-        {liveTotal ? <span className="conversation-tool__count">{liveTotal} live</span> : null}
+      <button ref={trigger} type="button" className="single-subagents__toggle" aria-label={expanded ? 'Collapse subagents' : 'Expand subagents'} aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(!expanded)}>
+        <Users size={14} aria-hidden="true" />
+        <span className="single-subagents__title">Subagents</span>
+        {liveTotal ? <span className="single-subagents__live">{liveTotal} live</span> : expanded ? null : <span className="single-subagents__count">{total}</span>}
+        {expanded ? <ChevronUp size={13} aria-hidden="true" className="single-subagents__chevron" /> : <ChevronDown size={13} aria-hidden="true" className="single-subagents__chevron" />}
       </button>
-      <div className="conversation-popover single-subagents__panel" id={listId} hidden={!expanded}>
-        <h3>Subagents</h3>
+      <div className="single-subagents__panel" id={listId} hidden={!expanded}>
         {liveTotal ? <ul className="single-subagents__rows" aria-label="Live subagents">{renderRows(liveNative, liveDelegated)}</ul> : null}
         {history.map((section) => {
           const count = section.native.length + section.delegated.length;

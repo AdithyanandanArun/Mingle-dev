@@ -42,7 +42,7 @@ function App() {
   const transcript = derive({ sessionId: 'example-session', provider: 'claude', model: 'example-model', running: false, messages, runs: [run], toolCalls: calls, streamIds: [], tasks: [], workflows: [] });
   return <main style={{ height: '100dvh', display: 'flex', flexDirection: 'column', padding: 20, fontFamily: 'system-ui' }}><p>Example workspace fixture · no provider or server calls</p>
     <button type="button" onClick={() => setActive(!active)}>Toggle example run</button><QueuedMessages sessionId="example-session" items={queueItems} active={active} />
-    <div className="chat__history"><ConversationNavigation projectId="example-project" sessionId="example-session" messages={messages} runs={[run]} calls={calls} hasOlder={!older} onLoadOlder={loadOlder} />
+    <div className="chat__history"><div className="conversation-nav-row"><ConversationNavigation projectId="example-project" sessionId="example-session" messages={messages} runs={[run]} calls={calls} hasOlder={!older} onLoadOlder={loadOlder} /></div>
       <div className="chat__scroll"><div className="chat__inner chat__inner--history"><section style={{ width: 680, maxWidth: '100%' }}><TranscriptList layout={transcript.layout} sessionId="example-session" provider="claude" onOpenSubagent={() => {}} onGrow={() => {}} /></section></div></div>
     </div>
   </main>;

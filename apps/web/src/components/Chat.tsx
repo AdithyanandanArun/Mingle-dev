@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowDown, FolderPlus } from 'lucide-react';
 import type { Approval, SessionPlan, SessionRun, Task, ToolCall, UserQuestion, WorkspaceEvent } from '@mingle/contracts';
 import type { DisplayMessage } from '../lib/conversation';
@@ -22,7 +23,7 @@ import { api, errorMessage } from '../lib/api';
 import { useSessionHistory } from '../lib/sessionHistoryHooks';
 import { captureReaderAnchor, restoreReaderAnchor, type ReaderAnchor } from '../lib/readerAnchor';
 import { SessionHistoryControl } from './SessionHistoryControl';
-import { ConversationNavigation } from './ConversationNavigation';
+import { ConversationNavigation, useFindSlot } from './ConversationNavigation';
 import { MessageJumpRail } from './MessageJumpRail';
 import { loadReaderPosition, saveReaderPosition, type SavedReaderPosition } from '../lib/conversationPersistence';
 
@@ -106,6 +107,10 @@ function SingleSessionPane() {
   const [selectedSubagentId, setSelectedSubagentId] = useState<string | null>(null);
   const selectedSubagent = subagents.find((subagent) => subagent.id === selectedSubagentId);
   const closeSubagent = useCallback(() => setSelectedSubagentId(null), []);
+  // The header hosts the Find control when it is mounted; without it the control renders inline above the transcript.
+  const findSlot = useFindSlot();
+  // A manual expand or collapse of the subagents panel wins until the session changes.
+  const [subagentChoice, setSubagentChoice] = useState<{ sessionId: string; expanded: boolean } | null>(null);
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -272,19 +277,21 @@ function SingleSessionPane() {
   const starting = !hasHistory && history.phase === 'idle' && session.status === 'idle' && !pending.length && !selectedSubagent;
   const canFind = !starting && !selectedSubagent && (hasHistory || messages.length > 0);
   const hasSubagents = subagents.length > 0 || delegatedSubagents.length > 0;
+  const findControl = canFind ? <ConversationNavigation key={session.id} projectId={project.id} sessionId={session.id} messages={allMessages?.filter((message) => message.sessionId === session.id && message.kind !== 'subagent-result') ?? []} runs={runs} calls={sessionToolCalls} hasOlder={history.hasMore} onLoadOlder={loadOlderMessages} /> : null;
   return (
     <div className={starting ? 'chat chat--new' : 'chat'}>
       {project ? <TeammateConsentBanner projectId={project.id} /> : null}
-      {canFind || hasSubagents ? <div className="chat__tools" aria-label="Conversation tools" role="group">
-        {hasSubagents ? <SubagentRail key={session.id} subagents={subagents} delegated={delegatedSubagents} provider={session.provider} onOpen={setSelectedSubagentId}
-          onOpenDelegated={(item) => useMingle.getState().selectSession(item.childSessionId)}
-          onCancel={(item) => void api.cancelSubagent(item.id).then(() => useMingle.getState().refreshNow()).catch((error) => useMingle.getState().toast('error', errorMessage(error)))} /> : null}
-        {canFind ? <ConversationNavigation key={session.id} projectId={project.id} sessionId={session.id} messages={allMessages?.filter((message) => message.sessionId === session.id && message.kind !== 'subagent-result') ?? []} runs={runs} calls={sessionToolCalls} hasOlder={history.hasMore} onLoadOlder={loadOlderMessages} /> : null}
-      </div> : null}
+      {findControl && findSlot ? createPortal(findControl, findSlot) : null}
+      {findControl && !findSlot ? <div className="conversation-nav-row">{findControl}</div> : null}
       {selectedSubagent ?
         <SubagentChatView key={selectedSubagent.id} subagent={selectedSubagent} provider={session.provider} calls={sessionToolCalls} onBack={closeSubagent} />
       : <>
       <div className="chat__history">
+      {hasSubagents ? <SubagentRail key={session.id} subagents={subagents} delegated={delegatedSubagents} provider={session.provider} onOpen={setSelectedSubagentId}
+        onOpenDelegated={(item) => useMingle.getState().selectSession(item.childSessionId)}
+        onCancel={(item) => void api.cancelSubagent(item.id).then(() => useMingle.getState().refreshNow()).catch((error) => useMingle.getState().toast('error', errorMessage(error)))}
+        userChoice={subagentChoice?.sessionId === session.id ? subagentChoice.expanded : null}
+        onUserChoice={(expanded) => setSubagentChoice({ sessionId: session.id, expanded })} /> : null}
       <MessageJumpRail key={session.id} messages={messages} onJump={jumpToMessage} />
       <div
         className="chat__scroll" ref={scroller} onWheel={() => { stopSettling(); markScrollIntent(); }} onTouchStart={() => { stopSettling(); markScrollIntent(); }} onPointerDown={() => { stopSettling(); markScrollIntent(); }} onKeyDown={() => { stopSettling(); markScrollIntent(); }} role="log" aria-live="polite" aria-label={`Conversation with ${session.name}`}

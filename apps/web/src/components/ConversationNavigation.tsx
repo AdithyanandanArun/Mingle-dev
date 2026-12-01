@@ -1,7 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Message, SessionRun, ToolCall } from '@mingle/contracts';
 import { Bookmark, Search, X } from 'lucide-react';
 import { conversationPreview as preview } from '../lib/conversation';
+
+/**
+ * The app header owns a slot for the Find control and Chat portals the control into it. The slot is registered through
+ * a callback ref and read with useSyncExternalStore, so nothing queries the document during render.
+ */
+let findSlot: HTMLElement | null = null;
+const findSlotListeners = new Set<() => void>();
+export function setFindSlot(node: HTMLElement | null) {
+  if (node === findSlot) return;
+  findSlot = node;
+  for (const listener of findSlotListeners) listener();
+}
+function subscribeFindSlot(listener: () => void) {
+  findSlotListeners.add(listener);
+  return () => { findSlotListeners.delete(listener); };
+}
+export function useFindSlot(): HTMLElement | null {
+  return useSyncExternalStore(subscribeFindSlot, () => findSlot, () => null);
+}
 
 type SavedBookmark = { messageId: string; createdAt: string };
 const BOOKMARK_LIMIT = 80;
@@ -143,7 +162,7 @@ export function ConversationNavigation({ projectId, sessionId, messages, runs, c
     event.stopPropagation();
     close();
   }}>
-    <button ref={trigger} type="button" className="conversation-tool" aria-label="Find & bookmarks" title="Find & bookmarks" aria-keyshortcuts="Control+f Meta+f" aria-controls={`conversation-nav-${sessionId}`} aria-expanded={open} onClick={() => { navigation.current++; setOpen(!open); setNotice(''); }}><Search size={14} aria-hidden="true" /> Find</button>
+    <button ref={trigger} type="button" className="ibtn" aria-label="Find & bookmarks" title="Find & bookmarks (Ctrl+F)" aria-keyshortcuts="Control+f Meta+f" aria-controls={`conversation-nav-${sessionId}`} aria-expanded={open} onClick={() => { navigation.current++; setOpen(!open); setNotice(''); }}><Search size={16} aria-hidden="true" /></button>
     {open ? <div id={`conversation-nav-${sessionId}`} className="conversation-popover conversation-nav__panel">
       <div className="conversation-nav__heading"><h3>Find in conversation</h3><button type="button" aria-label="Close find" onClick={close}><X size={14} aria-hidden="true" /></button></div>
       <label className="sr-only" htmlFor={`conversation-search-${sessionId}`}>Search loaded messages</label>

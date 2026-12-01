@@ -1,4 +1,27 @@
-.single-subagents__panel > h3 { margin-bottom: 6px; }
+/* Floating panel: pill at the top right of the transcript, never over the reading column's text. */
+.single-subagents { z-index: 6; }
+.single-subagents.is-docked, .single-subagents.is-floating { position: absolute; inset-block-start: 12px; inset-inline-end: 44px; }
+/* Narrow transcripts: the pill is a slim in-flow row, clear of the message picker's 44px. */
+.single-subagents.is-inline { position: relative; display: flex; flex: none; align-items: center; justify-content: flex-end; min-height: 36px; padding-inline-end: 44px; }
+.single-subagents__toggle { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-panel); color: var(--fg-2); font-size: var(--text-xs); white-space: nowrap; cursor: pointer; }
+.single-subagents.is-live .single-subagents__toggle { color: var(--fg-1); }
+.single-subagents__toggle:hover, .single-subagents__toggle[aria-expanded='true'] { color: var(--fg-0); background: var(--bg-hover); }
+.single-subagents__toggle:focus-visible { outline: 2px solid var(--fg-1); outline-offset: 2px; }
+.single-subagents__toggle > svg { flex: none; }
+.single-subagents__live, .single-subagents__count { color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.single-subagents__chevron { color: var(--fg-3); }
+.single-subagents__panel { min-height: 0; }
+/* Docked: the panel is one card in the gutter, scrolling inside half the transcript height. */
+.single-subagents.is-docked.is-expanded { display: flex; flex-direction: column; width: 280px; max-height: min(380px, 50%); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-panel); box-shadow: var(--shadow-card); animation: single-subagents-in var(--motion-fast) var(--ease-out) both; }
+.single-subagents.is-docked.is-expanded > .single-subagents__toggle { position: sticky; inset-block-start: 0; z-index: 1; width: 100%; height: auto; min-height: 36px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: var(--bg-panel); }
+.single-subagents.is-docked.is-expanded .single-subagents__panel { padding: 4px 12px 8px; }
+/* Overlay (floating or in-flow): the pill stays put and the panel hangs below it, above the transcript. */
+.single-subagents.is-floating .single-subagents__panel, .single-subagents.is-inline .single-subagents__panel { position: absolute; z-index: 40; inset-block-start: calc(100% + 6px); inset-inline-end: 0; width: 280px; max-height: min(380px, 50dvh); overflow: auto; overscroll-behavior: contain; padding: 4px 12px 8px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-panel); box-shadow: var(--shadow-pop); }
+.single-subagents.is-inline .single-subagents__panel { inset-inline-end: 44px; }
+.single-subagents.is-floating .single-subagents__panel:not([hidden]), .single-subagents.is-inline .single-subagents__panel:not([hidden]) { animation: single-subagents-in var(--motion-fast) var(--ease-out) both; }
+.single-subagents__panel[hidden] { display: none; }
+@keyframes single-subagents-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (pointer: coarse) { .single-subagents__toggle { min-height: 44px; } }
 .single-subagents__preview { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; color: var(--fg-2); font-size: var(--text-2xs); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .single-subagents__elapsed { color: var(--fg-2); font-size: var(--text-2xs); }
 .single-subagents__cancel { display: inline-flex; align-items: center; gap: 3px; width: fit-content; padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-panel); color: var(--fg-2); font-size: var(--text-2xs); cursor: pointer; }
@@ -41,7 +64,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .single-subagents__spinner { animation: none; }
+  .single-subagents__spinner, .single-subagents.is-docked.is-expanded, .single-subagents.is-floating .single-subagents__panel, .single-subagents.is-inline .single-subagents__panel { animation: none; }
 }
 
 .single-subagents__rows { margin: 0; padding: 0; list-style: none; }

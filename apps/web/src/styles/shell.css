@@ -1,10 +1,10 @@
 .sidebar { background: var(--bg-sidebar); border-right-color: var(--line-soft); }
 .sidebar__brand { height: var(--header-h); padding: 0 16px; gap: 8px; }
-.brand-name { font-size: 14px; font-weight: 550; letter-spacing: -.02em; }
+.brand-name { font-size: calc(14px * var(--font-scale, 1)); font-weight: 550; letter-spacing: -.02em; }
 .sidebar__logo { flex-shrink: 0; }
 .sidebar__local { color: var(--fg-2); font-size: var(--text-2xs); margin-left: auto; }
 .sidebar__toolbar { display: flex; align-items: center; gap: 5px; padding: 5px 10px 12px; }
-.sidebar__search { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 33px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-app); color: var(--fg-2); font-size: 13px; text-align: left; transition: color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard); }
+.sidebar__search { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 33px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-app); color: var(--fg-2); font-size: calc(13px * var(--font-scale, 1)); text-align: left; transition: color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard); }
 .sidebar__search:hover { color: var(--fg-0); background: var(--bg-hover); border-color: var(--line-strong); }
 .sidebar__search-shortcut { margin-left: auto; flex: none; }
 .sidebar__search-shortcut .kbd { white-space: nowrap; box-shadow: none; }
@@ -15,15 +15,15 @@
 .switcher:is(:hover, [aria-expanded='true']) { background: var(--bg-hover); border-color: var(--line); }
 .switcher__text strong { font-size: var(--text-sm); font-weight: 550; color: var(--fg-0); }
 .sidebar__sessions { border-top: 0; }
-.sidebar__empty { display: grid; gap: 7px; margin: 10px 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--fg-2); font-size: 12px; line-height: 1.45; }
-.sidebar__empty strong { color: var(--fg-1); font-size: 12px; font-weight: 550; }
+.sidebar__empty { display: grid; gap: 7px; margin: 10px 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--fg-2); font-size: calc(12px * var(--font-scale, 1)); line-height: 1.45; }
+.sidebar__empty strong { color: var(--fg-1); font-size: calc(12px * var(--font-scale, 1)); font-weight: 550; }
 .sidebar__empty button { justify-self: start; min-height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-panel); color: var(--fg-1); font: inherit; cursor: pointer; }
 .sidebar__empty button:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg-0); }
 .sidebar__empty button:focus-visible { outline: 2px solid var(--blue-strong); outline-offset: 2px; }
 .sidebar__empty button:disabled { opacity: .55; cursor: not-allowed; }
 .session-scroll { padding: 0 6px 12px; }
 .sgroup { margin-bottom: 4px; }
-.sgroup__label { padding: 10px 9px 6px; font-size: 11px; }
+.sgroup__label { padding: 10px 9px 6px; font-size: max(11px, calc(11px * var(--font-scale, 1))); }
 .sitem { min-height: 53px; padding: 7px 9px; margin-bottom: 3px; border: 1px solid transparent; border-radius: var(--radius-sm); gap: 8px; transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
 .sitem.is-active { background: var(--selection-bg); border-color: var(--selection-line); }
 .sitem.is-active::before { display: none; }
@@ -71,7 +71,7 @@
 .team-control--remote { cursor: default; }
 .team-control--remote:hover { border-color: transparent; background: transparent; color: var(--fg-1); }
 .team-session-row__mark { color: var(--fg-3); font-size: var(--text-2xs); }
-.agent-session-row__mark, .group-session-row__mark { padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--fg-2); font-size: 9px; line-height: 1.2; }
+.agent-session-row__mark, .group-session-row__mark { padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--fg-2); font-size: max(9px, calc(9px * var(--font-scale, 1))); line-height: 1.2; }
 .group-session-row__mark { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
 .sgroup--team-session { margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line-soft); }
 @media (max-width: 680px) { .crumbs__project { max-width: 120px; } .header { padding-left: 10px; } }
