@@ -8,6 +8,7 @@ import { copyText } from '../lib/clipboard';
 import { SelectMenu } from './SelectMenu';
 import { ModelPicker } from './ModelPicker';
 import { SettingRow } from './SettingRow';
+import { FontSizeSetting } from './FontSizeSetting';
 import { BrowserSettings } from './browser/BrowserSettings';
 import { AccountSettings } from './AccountSettings';
 import { AgentsSettings } from './AgentsSettings';
@@ -195,6 +196,7 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
         <SettingRow title="Theme" description="Choose a dark or light workspace." htmlFor="st-theme">
           <SelectMenu id="st-theme" label="Theme" value={settings.theme} disabled={disabled} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} onChange={(value) => void update({ theme: value as AppSettings['theme'] }, 'theme')} />
         </SettingRow>
+        <FontSizeSetting htmlFor="st-font-size" />
         <WindowDecorationSetting />
       </div> : null}
       <footer className="settings-page__foot">Mingle {boot.version}<span>Local workspace</span></footer>

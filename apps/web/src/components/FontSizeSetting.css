@@ -1,0 +1,10 @@
+.font-size-setting { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.font-size-setting__stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-panel); overflow: hidden; }
+.font-size-setting__step { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--fg-1); cursor: pointer; }
+.font-size-setting__step:hover { background: var(--bg-hover); }
+.font-size-setting__step[aria-disabled='true'] { color: var(--fg-3); cursor: not-allowed; opacity: .5; }
+.font-size-setting__step[aria-disabled='true']:hover { background: transparent; }
+.font-size-setting__step:focus-visible, .font-size-setting__reset:focus-visible { outline: 2px solid var(--fg-2); outline-offset: -2px; }
+.font-size-setting__value { min-width: 56px; padding: 0 8px; border-inline: 1px solid var(--line); color: var(--fg-0); font-size: calc(13px * var(--font-scale)); font-variant-numeric: tabular-nums; text-align: center; }
+.font-size-setting__reset { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border: 0; background: transparent; color: var(--fg-2); font-size: calc(12px * var(--font-scale)); cursor: pointer; }
+.font-size-setting__reset:hover { color: var(--fg-0); text-decoration: underline; }
