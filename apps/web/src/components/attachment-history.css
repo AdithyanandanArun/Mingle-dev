@@ -2,7 +2,7 @@
 .attachment-history__item { display:flex; align-items:center; gap:9px; width:min(280px,100%); min-width:0; padding:6px; border:1px solid var(--line-soft); border-radius:10px; color:inherit; text-decoration:none; background:var(--bg-panel); }
 .attachment-history__item:hover { border-color:var(--line); background:var(--bg-hover); }
 .attachment-history__item img,.attachment-history__file { width:42px; height:42px; flex:0 0 42px; object-fit:cover; border-radius:6px; }
-.attachment-history__file { display:grid; place-items:center; color:var(--fg-2); font-size:9px; letter-spacing:.06em; background:var(--bg-surface); }
+.attachment-history__file { display:grid; place-items:center; color:var(--fg-2); font-size:max(9px, calc(9px * var(--font-scale))); letter-spacing:.06em; background:var(--bg-surface); }
 .attachment-history__meta { display:grid; min-width:0; gap:3px; }
-.attachment-history__name { overflow:hidden; color:var(--fg-0); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
-.attachment-history__size { color:var(--fg-2); font-size:11px; }
+.attachment-history__name { overflow:hidden; color:var(--fg-0); font-size:calc(12px * var(--font-scale)); text-overflow:ellipsis; white-space:nowrap; }
+.attachment-history__size { color:var(--fg-2); font-size:max(11px, calc(11px * var(--font-scale))); }

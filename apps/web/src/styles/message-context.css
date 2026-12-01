@@ -16,9 +16,9 @@
 .composer > .context-refs { padding: 0 14px 8px; }
 .msg__bubble > .context-refs { justify-content: flex-end; padding-top: 8px; }
 .msg__main > .context-refs { margin-top: 9px; }
-.context-ref { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(100%, 520px); padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--bg-raised); color: var(--fg-2); font-size: 11px; }
+.context-ref { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(100%, 520px); padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--bg-raised); color: var(--fg-2); font-size: max(11px, calc(11px * var(--font-scale))); }
 .context-ref > svg { flex: none; color: var(--accent); }
-.context-ref code { overflow: hidden; color: var(--fg-1); text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
+.context-ref code { overflow: hidden; color: var(--fg-1); text-overflow: ellipsis; white-space: nowrap; font-size: max(10.5px, calc(10.5px * var(--font-scale))); }
 .context-ref button { display: inline-flex; align-items: center; min-width: 0; border: 0; padding: 0; background: transparent; color: inherit; }
 .context-ref__source { overflow: hidden; max-width: 420px; color: var(--fg-1) !important; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer; }
 .context-ref button:hover:not(:disabled) { color: var(--fg-0); }
@@ -27,7 +27,7 @@
 .context-ref button:disabled { opacity: .5; }
 
 .msg--assistant { position: relative; }
-.msg__quote-action { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; padding: 4px 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-3); font-size: 11px; opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast), color var(--dur-fast); }
+.msg__quote-action { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; padding: 4px 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-3); font-size: max(11px, calc(11px * var(--font-scale))); opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast), color var(--dur-fast); }
 .msg:hover .msg__quote-action, .msg:focus-within .msg__quote-action { opacity: 1; }
 .msg__quote-action:hover { background: var(--bg-hover); color: var(--fg-1); }
 .msg__quote-action:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; opacity: 1; }
@@ -38,23 +38,23 @@
 .file-picker { display: flex; flex-direction: column; width: min(520px, 100%); max-height: min(620px, calc(100dvh - 40px)); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--bg-raised); box-shadow: var(--shadow-pop); color: var(--fg-1); }
 .file-picker__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 17px 12px; border-bottom: 1px solid var(--line-soft); }
 .file-picker__head > div { display: grid; gap: 3px; min-width: 0; }
-.file-picker__head strong { color: var(--fg-0); font-size: 13px; font-weight: 600; }
-.file-picker__head span { color: var(--fg-2); font-size: 11px; }
+.file-picker__head strong { color: var(--fg-0); font-size: calc(13px * var(--font-scale)); font-weight: 600; }
+.file-picker__head span { color: var(--fg-2); font-size: max(11px, calc(11px * var(--font-scale))); }
 .file-picker__search { display: flex; align-items: center; gap: 9px; margin: 12px 14px 7px; padding: 0 10px; height: 36px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg-3); }
 .file-picker__search:focus-within { border-color: var(--line-strong); }
-.file-picker__search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg-0); font: inherit; font-size: 12px; }
+.file-picker__search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg-0); font: inherit; font-size: calc(12px * var(--font-scale)); }
 .file-picker__search input::placeholder { color: var(--fg-3); }
-.file-picker__location { display: flex; align-items: center; gap: 8px; min-height: 29px; padding: 0 16px; color: var(--fg-3); font-family: var(--font-mono); font-size: 10px; }
+.file-picker__location { display: flex; align-items: center; gap: 8px; min-height: 29px; padding: 0 16px; color: var(--fg-3); font-family: var(--font-mono); font-size: max(10px, calc(10px * var(--font-scale))); }
 .file-picker__location > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-picker__results { min-height: 120px; overflow: auto; padding: 3px 9px 8px; }
 .file-picker__entry { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-1); text-align: left; cursor: pointer; }
 .file-picker__entry:hover, .file-picker__entry:focus-visible { outline: none; background: var(--bg-hover); color: var(--fg-0); }
 .file-picker__entry > svg { flex: none; color: var(--accent); }
-.file-picker__entry > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.file-picker__entry small { color: var(--fg-3); font-size: 10px; }
-.file-picker__empty { padding: 22px 10px; color: var(--fg-3); font-size: 11px; text-align: center; }
+.file-picker__entry > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(11px, calc(11px * var(--font-scale))); }
+.file-picker__entry small { color: var(--fg-3); font-size: max(10px, calc(10px * var(--font-scale))); }
+.file-picker__empty { padding: 22px 10px; color: var(--fg-3); font-size: max(11px, calc(11px * var(--font-scale))); text-align: center; }
 .file-picker__empty.is-error { color: var(--danger, #ed7878); }
-.file-picker__foot { display: flex; align-items: flex-start; gap: 7px; padding: 10px 15px 12px; border-top: 1px solid var(--line-soft); color: var(--fg-3); font-size: 10px; line-height: 1.45; }
+.file-picker__foot { display: flex; align-items: flex-start; gap: 7px; padding: 10px 15px 12px; border-top: 1px solid var(--line-soft); color: var(--fg-3); font-size: max(10px, calc(10px * var(--font-scale))); line-height: 1.45; }
 .file-picker__foot svg { flex: none; margin-top: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
