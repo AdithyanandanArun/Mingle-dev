@@ -364,6 +364,7 @@ export function ModelPicker({
         }
         if (event.key === 'Escape' && effectiveOpen) { event.preventDefault(); close(); }
       }}>
+      <span className="model-picker__trigger-mark" aria-hidden="true"><ProviderMark provider={value.provider} size={18} /></span>
       <span className="model-picker__trigger-copy"><span>{triggerText}</span><small>{providerName(currentProvider, value.provider)}</small></span>
       <ChevronDown size={13} aria-hidden="true" />
     </button>

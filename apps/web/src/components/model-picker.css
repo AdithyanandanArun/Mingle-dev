@@ -19,7 +19,9 @@
 .model-picker__trigger:disabled { opacity: .5; cursor: not-allowed; }
 .model-picker__trigger:focus-visible { outline: 2px solid var(--blue-line); outline-offset: 2px; }
 .model-picker__trigger > svg { flex: none; color: var(--fg-2); }
-.model-picker__trigger-copy { display: grid; min-width: 0; line-height: 1.2; }
+.model-picker__trigger-mark { display: inline-grid; flex: none; }
+.model-picker__trigger-mark .pmark { border-color: transparent; background: transparent; }
+.model-picker__trigger-copy { display: grid; flex: 1 1 auto; min-width: 0; line-height: 1.2; }
 .model-picker__trigger-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-picker__trigger-copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: max(10px, calc(10px * var(--font-scale))); }
 
