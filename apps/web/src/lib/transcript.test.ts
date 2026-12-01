@@ -204,6 +204,15 @@ describe('identity across refetches and tokens', () => {
     expect(changed).toEqual(['u2']);
   });
 
+  it('keeps the newest finished run as latest until a newer one finishes', () => {
+    const derive = createTranscriptDeriver();
+    const latest = (model: ReturnType<typeof derive>) => [...model.layout.blocks].filter(([, block]) => block.latest).map(([id]) => id);
+    expect(latest(derive(input()))).toEqual(['r1']);
+    const finished = input();
+    finished.runs = [finished.runs![0]!, { ...finished.runs![1]!, status: 'completed' }];
+    expect(latest(derive(finished))).toEqual(['r2']);
+  });
+
   it('hands each run block its own checklist and goal hint, and re-renders only the rows whose facts changed', () => {
     const derive = createTranscriptDeriver();
     const step = (id: string, runId: string, reported: 'pending' | 'completed', extra: Partial<Task> = {}): Task => ({
@@ -215,8 +224,6 @@ describe('identity across refetches and tokens', () => {
     const blocks = (model: ReturnType<typeof derive>) => new Map([...model.layout.blocks]);
     expect(blocks(before).get('r2')!.hints.checklist.map((item) => [item.id, item.status])).toEqual([['t1', 'pending'], ['t2', 'completed']]);
     expect(blocks(before).get('r1')!.hints.checklist).toEqual([]);
-    expect(blocks(before).get('r2')!.latest).toBe(true);
-    expect(blocks(before).get('r1')!.latest).toBe(false);
     // An unrelated task change (another session) and an identical refetch keep every block and row.
     const same = derive({ ...input(), tasks: [...tasks.map((task) => ({ ...task })), step('t9', 'r1', 'pending', { sessionId: 's9' })], workflows: [] });
     expect(same).toBe(before);

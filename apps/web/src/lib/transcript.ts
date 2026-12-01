@@ -102,7 +102,7 @@ export interface RunBlock {
   run: SessionRun; calls: ToolCall[]; subagents: readonly SubagentRun[];
   /** Checklist and goal facts the client already holds for this run (identity-stable while unchanged). */
   hints: RunReviewHints;
-  /** True for the session's newest run, whose review evidence is fetched without being opened. */
+  /** True for the session's newest finished run, whose review evidence is fetched without being opened. */
   latest: boolean;
 }
 export type TranscriptRow =
@@ -169,7 +169,8 @@ export function buildTranscriptLayout(input: LayoutInput, previous?: TranscriptL
   const callsByRun = groupBy(input.toolCalls, (call) => call.runId);
   const subagentsByRun = groupBy(input.subagents, (subagent) => subagent.runId);
   let latestRun: SessionRun | undefined;
-  for (const run of runs) if (!latestRun || run.startedAt.localeCompare(latestRun.startedAt) >= 0) latestRun = run;
+  // A run that is still going has no review yet, so the previous review stays the newest one until it finishes.
+  for (const run of runs) if (run.status !== 'running' && (!latestRun || run.startedAt.localeCompare(latestRun.startedAt) >= 0)) latestRun = run;
   const blocks = new Map<string, RunBlock>();
   const blockFor = (run: SessionRun): RunBlock => {
     const old = previous?.blocks.get(run.id);
