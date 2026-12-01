@@ -5,7 +5,7 @@ import type { Approval, SessionPlan, SessionRun, Task, ToolCall, UserQuestion, W
 import type { DisplayMessage } from '../lib/conversation';
 import type { SubagentRun } from '../lib/subagents';
 import { useMingle, useProject, useActiveSession, useActiveGroup } from '../store/store';
-import { Button, EmptyState, PROVIDER_NAME } from './ui';
+import { Button, EmptyState } from './ui';
 import { ApprovalCard } from './ConversationParts';
 import { TranscriptList } from './TranscriptList';
 import { GroupConversation } from './group/GroupConversation';
@@ -99,9 +99,8 @@ function SingleSessionPane() {
   const pending = useStableById(useMemo(() => allApprovals.filter((a) => a.sessionId === sessionId && a.status === 'pending'), [allApprovals, sessionId]));
   const statusBarState = useMemo(() => session ? deriveStatusBarState({
     session, runs, toolCalls: sessionToolCalls, tasks: allTasks, events: allEvents, approvals: allApprovals, questions: allQuestions,
-    delegatedSubagents,
-  }) : null, [session, runs, sessionToolCalls, allTasks, allEvents, allApprovals, allQuestions, delegatedSubagents]);
-  const hasRunningRun = useMemo(() => runs.some((run) => run.status === 'running'), [runs]);
+    delegatedSubagents, responding: streamIds.length > 0,
+  }) : null, [session, runs, sessionToolCalls, allTasks, allEvents, allApprovals, allQuestions, delegatedSubagents, streamIds.length]);
   const hasConversation = useMemo(() => messages.some((message) => message.role === 'user' || message.role === 'assistant'), [messages]);
   const { openDialog } = useMingle.getState();
   const creatingSession = useMingle((s) => s.creatingSession);
@@ -342,9 +341,6 @@ function SingleSessionPane() {
         <div className="chat__inner chat__inner--history" ref={observeColumn}>
           {hasConversation ? <SessionHistoryControl history={history} onLoad={loadOlderMessages} /> : null}
           <TranscriptList layout={transcript!.layout} sessionId={session.id} provider={session.provider} onOpenSubagent={setSelectedSubagentId} onGrow={pinToBottom} />
-          {session.status === 'running' && !hasRunningRun ? (
-            <div className="working" role="status"><span className="activity-shimmer">{PROVIDER_NAME[session.provider]} is working…</span></div>
-          ) : null}
           {session.error && session.status === 'error' ? <div className="chat__error" role="alert"><strong>Session error</strong><span>{session.error}</span></div> : null}
           {pending.map((a) => <ApprovalCard key={a.id} approval={a} />)}
         </div>

@@ -30,6 +30,7 @@
 .session-workflow--compact .session-workflow__heading { flex: 1; }
 .session-workflow__heading-copy { display: grid; min-width: 0; gap: 3px; }
 .session-workflow__heading-copy strong { font-size: calc(12px * var(--font-scale)); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-workflow__heading-copy .session-workflow__activity { color: var(--fg-0); font-size: var(--text-md); font-weight: 550; }
 .session-workflow__heading-copy > span { font-size: max(11px, calc(11px * var(--font-scale))); color: var(--fg-3); }
 .session-progress__details { max-height: 340px; overflow: auto; min-width: 0; }
 .session-progress__details .status-bar__steps { border-top: 0; max-height: none; }

@@ -36,9 +36,6 @@
   background: transparent;
   animation: none;
 }
-.composer-surface .status-bar__row { min-height: 36px; }
-.composer-surface .status-bar__primary { flex: 1; max-width: none; font-weight: 500; }
-.composer-surface .status-bar__secondary { flex: 0 1 auto; max-width: 44%; }
 .composer-surface .status-bar__task-count { margin-left: auto; }
 .composer-surface .status-bar__toggle:focus-visible, .composer-surface .status-bar__stop:focus-visible {
   outline: 1px solid var(--fg-3);
@@ -53,9 +50,6 @@
 @keyframes composer-activity-exit {
   from { grid-template-rows: 1fr; opacity: 1; }
   to { grid-template-rows: 0fr; opacity: 0; }
-}
-@media (max-width: 520px) {
-  .composer-surface .status-bar__secondary { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .composer-activity, .composer-activity.is-closing { animation: none; }

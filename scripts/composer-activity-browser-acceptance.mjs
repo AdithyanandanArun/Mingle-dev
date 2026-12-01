@@ -45,7 +45,7 @@ const QUESTIONS = [
 ];
 function freshWorld() {
   return {
-    sessionStatus: 'idle', questions: [], nativeChild: null, delegated: [], steps: [], questionFailures: [], messages: [], queuedMessages: [],
+    sessionStatus: 'idle', questions: [], nativeChild: null, activeTool: null, delegated: [], steps: [], questionFailures: [], messages: [], queuedMessages: [],
     log: [], sockets: [],
   };
 }
@@ -60,14 +60,21 @@ function delegatedRecord(status = 'running') {
 function bootstrapPayload() {
   const at = iso(Date.now() - 120_000);
   const native = world.nativeChild;
-  const runs = native ? [{ id: RUN, sessionId: SESSION, userMessageId: 'example-parent-request', provider: 'claude', model: 'claude-example', status: native === 'running' ? 'running' : 'completed',
-    startedAt: at, finishedAt: native === 'running' ? null : iso(), durationMs: null, toolCount: 1, toolCounts: { agent: 1 } }] : [];
+  const running = native === 'running' || Boolean(world.activeTool);
   const toolCalls = native ? [{ id: 'example-spawn', providerId: 'example-spawn-native', runId: RUN, sessionId: SESSION, parentProviderId: null, category: 'agent', name: 'Agent',
     status: native === 'running' ? 'running' : 'completed', summary: 'Example automatic review', command: null,
     input: JSON.stringify({ description: 'Example source review', prompt: 'Review the Example source', model: 'example-child-model' }),
     output: native === 'running' ? '' : 'Example review finished.', cwd: null, exitCode: null, processId: null, startedAt: at,
     finishedAt: native === 'running' ? null : iso(), durationMs: null,
     subagentMessages: native === 'running' ? [] : [{ id: 'example-child-reply', content: 'Example source is ready.', createdAt: iso() }] }] : [];
+  if (world.activeTool) toolCalls.push({ id: 'example-operation', providerId: 'example-operation', runId: RUN,
+    sessionId: SESSION, parentProviderId: null, status: 'running', summary: 'Example operation', input: '{}', output: '',
+    command: null, cwd: null, exitCode: null, processId: null, startedAt: iso(), finishedAt: null, durationMs: null,
+    ...world.activeTool });
+  const toolCounts = Object.groupBy(toolCalls, tool => tool.category);
+  const runs = toolCalls.length ? [{ id: RUN, sessionId: SESSION, userMessageId: 'example-parent-request', provider: 'claude', model: 'claude-example', status: running ? 'running' : 'completed',
+    startedAt: at, finishedAt: running ? null : iso(), durationMs: null, toolCount: toolCalls.length,
+    toolCounts: Object.fromEntries(Object.entries(toolCounts).map(([category, calls]) => [category, calls.length])) }] : [];
   const events = world.steps.length ? [{ id: 1, projectId: PROJECT, sessionId: SESSION, type: 'session.progress.plan', summary: 'Example checklist', payload: { steps: world.steps }, createdAt: at }] : [];
   return {
     projects: [{ id: PROJECT, name: 'Example project', path: '/example/project', isExample: false, createdAt: '2026-11-03T00:00:00.000Z' }],
@@ -228,6 +235,33 @@ try {
     assert.equal(await page.getByText('Example workspace · fixture data only · no provider or cloud access', { exact: true }).count(), 1);
     assert.equal(await u.input.count(), 1, 'one real composer textarea');
     assert.equal(await page.locator('.chat').count(), 1, 'real SessionPane chat root');
+  }));
+
+  await test('live operations replace Thinking with a readable label and an activity glyph', () => withPage({
+    viewport: { width: 390, height: 844 }, setup: () => { world.sessionStatus = 'running'; },
+  }, async ({ page, shot, ui: u }) => {
+    const expectActivity = async (label, activity) => {
+      await u.strip.getByText(label, { exact: true }).waitFor();
+      const icon = u.strip.locator(`.status-bar__glyph[data-activity="${activity}"]`);
+      assert.ok(await icon.locator('svg').isVisible(), 'the current operation has a visible glyph');
+      assert.equal(await icon.locator('svg').evaluate(node => getComputedStyle(node).animationName), 'none');
+    };
+    const refresh = () => page.evaluate(() => window.refreshExampleBootstrap());
+    await expectActivity('Thinking…', 'thinking');
+    world.activeTool = { name: 'mcp:mingle_browser/browser_open', category: 'browser' };
+    await refresh();
+    await expectActivity('Using browser…', 'mingle-browser');
+    assert.equal(await u.strip.locator('[data-activity="mingle-browser"] svg circle').count(), 5, 'Browser activity uses the Mingle glyph');
+    await shot('mingle-browser-activity');
+    world.activeTool = { name: 'shell', category: 'command' };
+    await refresh();
+    await expectActivity('Running a command…', 'command');
+    world.activeTool = { name: 'mcp:mingle_subagents/mingle_subagent_start', category: 'other' };
+    await refresh();
+    await expectActivity('Starting a subagent…', 'subagent');
+    world.activeTool = null;
+    await refresh();
+    await expectActivity('Thinking…', 'thinking');
   }));
 
   await test('subagents sit at the right edge outside the composer', () => withPage({ setup: () => { world.nativeChild = 'running'; world.delegated = [delegatedRecord()]; } }, async ({ page, shot, ui: u }) => {

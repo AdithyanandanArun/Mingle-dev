@@ -18,7 +18,7 @@ export function SessionProgress({ session, workflow, state, helperCount = 0, onS
   const current = value.state?.steps.find(step => step.status === 'in_progress') ?? value.state?.steps.find(step => step.status === 'pending' || step.status === 'blocked');
   return <div className={`composer-activity${closing ? ' is-closing' : ''}`} aria-hidden={closing || undefined} inert={closing}>
     <div className="composer-activity__inner">
-      {value.workflow ? <SessionWorkflowPanel key={value.workflow.id} workflow={value.workflow} session={session} compact totalHelpers={value.helperCount} currentTask={current?.title}>
+      {value.workflow ? <SessionWorkflowPanel key={value.workflow.id} workflow={value.workflow} session={session} compact totalHelpers={value.helperCount} currentTask={current?.title} activity={value.state ?? undefined}>
         <StatusBar state={value.state ?? null} embedded />
       </SessionWorkflowPanel> : <StatusBar state={value.state ?? null} helperCount={value.helperCount} onStop={onStop} />}
     </div>

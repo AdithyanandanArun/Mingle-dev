@@ -36,7 +36,7 @@ function textField(input: Record<string, unknown>, ...keys: string[]): string | 
   return undefined;
 }
 
-function isSubagentLaunch(call: ToolCall, provider: Provider): boolean {
+export function isSubagentLaunch(call: ToolCall, provider: Provider): boolean {
   if (call.category !== 'agent' || /mingle_team|team_/i.test(call.name)) return false;
   if (provider === 'claude') return call.name === 'Task' || call.name === 'Agent';
   if (provider === 'codex') return call.name === 'agent:spawnAgent' || call.name === 'agent:spawn_agent';

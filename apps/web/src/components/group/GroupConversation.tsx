@@ -22,6 +22,7 @@ import { AttachmentHistory } from '../AttachmentHistory';
 import { appendContextReference, ContextReferenceChips } from '../MessageContextControls';
 import { GroupRemoteActivity } from '../distributed/GroupRemoteActivity';
 import { useTeamStructure } from '../../lib/team-structure-context';
+import { useSessionStreamIds } from '../../lib/transcriptHooks';
 import { StatusBar } from '../status-bar/StatusBar';
 import { deriveStatusBarState } from '../status-bar/deriveStatusBarState';
 import { stopGroup } from '../../lib/groupActions';
@@ -190,6 +191,7 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
     ?? members.find((member) => member.id === plannerRequest?.plannerMemberId)
     ?? members.find((member) => member.sessionId === snapshot.group.anchorSessionId);
   const coordinatorSession = coordinatorMember ? sessions.find((candidate) => candidate.id === coordinatorMember.sessionId) : anchor;
+  const coordinatorResponding = useSessionStreamIds(coordinatorSession?.id).length > 0;
   const coordinatorRuns = useMemo(() => allRuns.filter((run) => run.sessionId === coordinatorSession?.id), [allRuns, coordinatorSession?.id]);
   const coordinatorCalls = useMemo(() => allCalls.filter((call) => call.sessionId === coordinatorSession?.id), [allCalls, coordinatorSession?.id]);
   const waitingAgents = useMemo(() => members.filter((member) => member.id !== coordinatorMember?.id).flatMap((member) => {
@@ -198,8 +200,8 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
   }), [members, coordinatorMember?.id, sessions]);
   const statusBarState = useMemo(() => coordinatorSession ? deriveStatusBarState({
     session: coordinatorSession, runs: coordinatorRuns, toolCalls: coordinatorCalls, tasks, events: allEvents,
-    approvals: approvals ?? [], questions: allQuestions, waitingAgents,
-  }) : null, [coordinatorSession, coordinatorRuns, coordinatorCalls, tasks, allEvents, approvals, allQuestions, waitingAgents]);
+    approvals: approvals ?? [], questions: allQuestions, waitingAgents, responding: coordinatorResponding,
+  }) : null, [coordinatorSession, coordinatorRuns, coordinatorCalls, tasks, allEvents, approvals, allQuestions, waitingAgents, coordinatorResponding]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);

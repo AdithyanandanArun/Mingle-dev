@@ -3,6 +3,8 @@ import { Check, ChevronDown, CircleDot, Pause, Play, Square } from 'lucide-react
 import type { Session, SessionWorkflow, WorkflowLimits, WorkflowStopReason } from '@mingle/contracts';
 import { api, errorMessage } from '../../lib/api';
 import { useMingle } from '../../store/store';
+import { ActivityGlyph } from '../status-bar/StatusBar';
+import type { StatusBarState } from '../status-bar/deriveStatusBarState';
 import './session-workflow.css';
 
 const reasons: Record<WorkflowStopReason, string> = {
@@ -14,7 +16,7 @@ const reasons: Record<WorkflowStopReason, string> = {
   'session-unavailable': 'Session is no longer available',
 };
 
-export function SessionWorkflowPanel({ workflow, session, children, currentTask, compact = false, totalHelpers = 0 }: { workflow: SessionWorkflow; session: Session; children?: ReactNode; currentTask?: string; compact?: boolean; totalHelpers?: number }) {
+export function SessionWorkflowPanel({ workflow, session, children, currentTask, compact = false, totalHelpers = 0, activity }: { workflow: SessionWorkflow; session: Session; children?: ReactNode; currentTask?: string; compact?: boolean; totalHelpers?: number; activity?: StatusBarState }) {
   const helpers = useMingle((state) => state.boot?.delegatedSubagents?.reduce((count, item) => count + Number(item.parentSessionId === session.id && item.status === 'running'), 0) ?? 0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,8 @@ export function SessionWorkflowPanel({ workflow, session, children, currentTask,
   const resumeLabel = extraTurns ? `Resume · +${extraTurns} turns` : extraMinutes ? `Resume · +${extraTimeLabel}` : 'Resume';
   const label = waiting ? 'Waiting for you' : running ? session.status === 'running' ? 'Working toward your goal' : helpers ? `Waiting for ${helpers} subagent${helpers === 1 ? '' : 's'}` : 'Continuing your goal'
     : workflow.stopReason ? reasons[workflow.stopReason] : workflow.state === 'completed' ? 'Agent reported completion' : 'Autonomous work paused';
+  const liveActivity = compact && running && activity?.running ? activity : undefined;
+  const title = liveActivity?.primary ?? currentTask;
   const act = async (action: 'pause' | 'resume' | 'stop') => {
     setBusy(action); setError(null);
     try {
@@ -51,8 +55,9 @@ export function SessionWorkflowPanel({ workflow, session, children, currentTask,
   return <section className={`session-workflow${compact ? ' session-workflow--compact' : ''}`} aria-label="Autonomous workflow" aria-busy={busy !== null} onKeyDown={event => { if (event.key === 'Escape') setExpanded(false); }}>
     <div className="session-workflow__header">
       <button type="button" className="session-workflow__heading" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded((value) => !value)}>
-        {workflow.state === 'completed' ? <Check size={14} /> : <CircleDot size={14} className={running && !waiting ? 'session-workflow__live' : undefined} />}
-        <span className="session-workflow__heading-copy" aria-live="polite">{currentTask ? <strong title={currentTask}>{currentTask}</strong> : null}<span>{label}{compact && totalHelpers ? ` · ${totalHelpers} helper${totalHelpers === 1 ? '' : 's'}` : ''}</span></span><ChevronDown size={13} className={expanded ? 'is-open' : undefined} />
+        {liveActivity?.activity ? <span className={!waiting ? 'session-workflow__live' : undefined}><ActivityGlyph activity={liveActivity.activity} running={false} /></span>
+          : workflow.state === 'completed' ? <Check size={14} /> : <CircleDot size={14} className={running && !waiting ? 'session-workflow__live' : undefined} />}
+        <span className="session-workflow__heading-copy" aria-live="polite">{title ? <strong className={liveActivity ? 'session-workflow__activity' : undefined} title={title}>{title}</strong> : null}<span>{label}{compact && totalHelpers ? ` · ${totalHelpers} helper${totalHelpers === 1 ? '' : 's'}` : ''}</span></span><ChevronDown size={13} className={expanded ? 'is-open' : undefined} />
       </button>
       <span className="session-workflow__turns" title="Provider turns used; this is a turn budget, not a percentage of work completed.">{workflow.counters.turns}/{workflow.limits.maxTurns} turns</span>
       <div className="session-workflow__actions">

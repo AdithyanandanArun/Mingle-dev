@@ -1,11 +1,14 @@
-import type { Approval, Session, SessionRun, Task, ToolCall, UserQuestion, WorkspaceEvent } from '@mingle/contracts';
-import type { DelegatedSubagent } from '@mingle/contracts';
+import type { Approval, DelegatedSubagent, Provider, Session, SessionRun, Task, ToolCall, UserQuestion, WorkspaceEvent } from '@mingle/contracts';
+import { isSubagentLaunch } from '../../lib/subagents';
 
 export type StatusBarStepStatus = 'pending' | 'in_progress' | 'done' | 'blocked';
 export interface StatusBarStep { id: string; title: string; status: StatusBarStepStatus }
+export type ActivityKind = 'thinking' | 'response' | 'command' | 'mingle-browser' | 'browser' | 'search' | 'read' | 'edit' | 'file'
+  | 'subagent' | 'team' | 'memory' | 'tool' | 'question' | 'approval' | 'plan' | 'progress' | 'waiting';
 export interface StatusBarState {
   primary: string;
   secondary?: string;
+  activity?: ActivityKind;
   running: boolean;
   steps: StatusBarStep[];
 }
@@ -20,6 +23,7 @@ export interface StatusBarInput {
   questions: readonly UserQuestion[];
   waitingAgents?: readonly { name: string; running: boolean }[];
   delegatedSubagents?: readonly DelegatedSubagent[];
+  responding?: boolean;
 }
 
 interface PlanCandidate { steps: StatusBarStep[]; updatedAt: string }
@@ -98,10 +102,8 @@ function statusFromEvent(events: readonly WorkspaceEvent[], sessionId: string, r
   };
 }
 
-function runningAgentNames(calls: readonly ToolCall[], runId: string | undefined): string[] {
-  if (!runId) return [];
-  return calls.filter((call) => call.runId === runId && call.category === 'agent' && call.status === 'running'
-    && !/mingle_team|team_/i.test(call.name)).map((call, index) => {
+function runningAgentNames(calls: readonly ToolCall[], provider: Provider): string[] {
+  return calls.filter((call) => isSubagentLaunch(call, provider)).map((call, index) => {
       try {
         const input: unknown = JSON.parse(call.input);
         if (input && typeof input === 'object' && !Array.isArray(input)) {
@@ -115,6 +117,48 @@ function runningAgentNames(calls: readonly ToolCall[], runId: string | undefined
     });
 }
 
+function operationFor(call: ToolCall): { activity: ActivityKind; label: string } | undefined {
+  const name = call.name.toLowerCase();
+  const tool = name.split(/__|[:/]/).at(-1);
+  if (name.includes('mingle_progress') || tool === 'todowrite' || tool === 'update_plan') return;
+  if (name.includes('mingle_browser')) return { activity: 'mingle-browser', label: 'Using browser…' };
+  if (name.endsWith('mingle_subagent_start') || tool === 'spawnagent' || tool === 'spawn_agent') {
+    return { activity: 'subagent', label: 'Starting a subagent…' };
+  }
+  if (name === 'agent:wait' || name === 'agent:wait_agent') return { activity: 'subagent', label: 'Waiting for subagents…' };
+  if (name.includes('mingle_subagents')) return { activity: 'subagent', label: 'Managing subagents…' };
+  if (name.includes('mingle_team')) return { activity: 'team', label: 'Coordinating with agents…' };
+  if (name.includes('mingle_memory')) return { activity: 'memory', label: 'Using project memory…' };
+  switch (call.category) {
+    case 'agent': return undefined; // Native Agent and Task calls can stay active for the lifetime of the helper.
+    case 'browser': return { activity: 'browser', label: 'Using browser…' };
+    case 'command': return { activity: 'command', label: 'Running a command…' };
+    case 'search': return { activity: 'search', label: tool === 'web_search' || tool === 'websearch' ? 'Searching the web…' : 'Searching…' };
+    case 'file':
+      if (tool === 'read' || tool === 'read_file') return { activity: 'read', label: 'Reading files…' };
+      if (tool === 'grep' || tool === 'glob') return { activity: 'search', label: 'Searching files…' };
+      if (tool && /^(edit|write|multiedit|notebookedit|apply_patch|file_change|replace|create|delete|move)(?:_file)?$/.test(tool)) {
+        return { activity: 'edit', label: 'Editing files…' };
+      }
+      return { activity: 'file', label: 'Working with files…' };
+    case 'other': return { activity: 'tool', label: 'Using a tool…' };
+  }
+}
+
+function currentOperation(calls: readonly ToolCall[]) {
+  // Tool records evolve in place. The latest started top-level operation wins over older parallel work.
+  let newest: ToolCall | undefined;
+  let activity: ReturnType<typeof operationFor>;
+  for (const call of calls) {
+    const operation = operationFor(call);
+    if (operation && (!newest || call.startedAt >= newest.startedAt)) {
+      newest = call;
+      activity = operation;
+    }
+  }
+  return activity;
+}
+
 function activeStep(steps: readonly StatusBarStep[]): { step: StatusBarStep; index: number } | undefined {
   const index = steps.findIndex((step) => step.status === 'in_progress');
   const next = index >= 0 ? index : steps.findIndex((step) => step.status === 'pending');
@@ -123,7 +167,7 @@ function activeStep(steps: readonly StatusBarStep[]): { step: StatusBarStep; ind
   return blocked >= 0 ? { step: steps[blocked]!, index: blocked } : undefined;
 }
 
-/** Derives the compact composer status, keeping explicit run progress ahead of native plans and tool activity. */
+/** Derives live status from the current turn, with unanswered prompts ahead of tool and plan progress. */
 export function deriveStatusBarState(input: StatusBarInput): StatusBarState | null {
   const { session } = input;
   const activeRun = input.runs.filter((run) => run.sessionId === session.id && run.status === 'running')
@@ -138,26 +182,41 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
   const pendingApproval = input.approvals.some((approval) => approval.sessionId === session.id && approval.status === 'pending');
   const pendingQuestion = input.questions.some((question) => question.sessionId === session.id && question.status === 'pending');
   const agents = (input.waitingAgents ?? []).filter((agent) => agent.running);
-  const nativeSubagents = runningAgentNames(input.toolCalls, activeRun?.id);
+  const activeCalls = activeRun ? input.toolCalls.filter((call) => call.sessionId === session.id
+    && call.runId === activeRun.id && call.status === 'running' && !call.parentProviderId) : [];
+  const operation = currentOperation(activeCalls);
+  const nativeSubagents = runningAgentNames(activeCalls, activeRun?.provider ?? session.provider);
   const delegatedSubagents = (input.delegatedSubagents ?? []).filter((item) => item.parentSessionId === session.id && item.status === 'running');
   const subagents = [...nativeSubagents, ...delegatedSubagents.map((item) => `@${item.name}`)];
   // An idle agent that is waiting on its subagents still shows the strip ("Waiting for subagent to finish").
   if (!running && !unfinished && !agents.length && !subagents.length && !pendingQuestion && !pendingApproval) return null;
 
-  let primary = 'Working…';
+  let primary = input.responding ? 'Responding…' : 'Thinking…';
+  let activity: ActivityKind = input.responding ? 'response' : 'thinking';
   let secondary: string | undefined;
   if (pendingQuestion) {
     primary = 'Waiting for your answer';
+    activity = 'question';
   } else if (pendingApproval) {
     primary = 'Waiting for approval';
+    activity = 'approval';
+  } else if (operation) {
+    primary = operation.label;
+    activity = operation.activity;
+    const step = explicit?.step ?? (unfinished ? activeStep(steps)?.step.title : undefined);
+    const progress = explicit?.progress ? `Step ${explicit.progress.current} of ${explicit.progress.total}` : undefined;
+    secondary = [step, progress, explicit?.detail].filter(Boolean).join(' · ') || undefined;
   } else if (!running && subagents.length) {
     primary = subagents.length === 1 ? 'Waiting for subagent to finish' : `Waiting for ${subagents.length} subagents to finish`;
+    activity = 'subagent';
     secondary = subagents.join(', ');
   } else if (explicit && running) {
     primary = explicit.step;
+    activity = 'progress';
     const progress = explicit.progress ? `Step ${explicit.progress.current} of ${explicit.progress.total}` : undefined;
     secondary = [progress, explicit.detail, subagents.length ? subagents.join(', ') : undefined, agents.length ? `${agents.length} agent${agents.length === 1 ? '' : 's'} active` : undefined].filter(Boolean).join(' · ') || undefined;
   } else if (unfinished) {
+    activity = 'plan';
     const current = activeStep(steps);
     if (current) {
       primary = current.step.status === 'blocked' ? `Blocked · ${current.step.title}` : current.step.title;
@@ -166,13 +225,16 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
     }
   } else if (subagents.length) {
     primary = subagents.length === 1 ? 'Waiting for subagent to finish' : `Waiting for ${subagents.length} subagents to finish`;
+    activity = 'subagent';
     secondary = subagents.join(', ');
   } else if (agents.length) {
     primary = `Waiting on ${agents.length} agent${agents.length === 1 ? '' : 's'}`;
+    activity = 'team';
     secondary = agents.map((agent) => agent.name).filter(Boolean).join(', ') || undefined;
   } else if (session.status === 'waiting') {
     primary = 'Waiting…';
+    activity = 'waiting';
   }
 
-  return { primary, secondary, running, steps: unfinished ? steps : [] };
+  return { primary, secondary, activity, running, steps: unfinished ? steps : [] };
 }

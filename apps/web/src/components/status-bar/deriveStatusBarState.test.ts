@@ -16,6 +16,49 @@ function event(id: number, type: string, payload: Record<string, unknown>, creat
 }
 
 describe('deriveStatusBarState', () => {
+  it('shows thinking between operations and responding for live output', () => {
+    expect(deriveStatusBarState(defaults)).toMatchObject({ primary: 'Thinking…', activity: 'thinking' });
+    expect(deriveStatusBarState({ ...defaults, responding: true })).toMatchObject({ primary: 'Responding…', activity: 'response' });
+  });
+
+  it.each([
+    ['mcp:mingle_browser/browser_open', 'browser', 'Using browser…', 'mingle-browser'],
+    ['mcp__mingle_browser__browser_click', 'other', 'Using browser…', 'mingle-browser'],
+    ['mingle_browser_browser_snapshot', 'browser', 'Using browser…', 'mingle-browser'],
+    ['playwright_navigate', 'browser', 'Using browser…', 'browser'],
+    ['shell', 'command', 'Running a command…', 'command'],
+    ['web_search', 'search', 'Searching the web…', 'search'],
+    ['Read', 'file', 'Reading files…', 'read'],
+    ['Grep', 'file', 'Searching files…', 'search'],
+    ['apply_patch', 'file', 'Editing files…', 'edit'],
+    ['mcp:mingle_subagents/mingle_subagent_start', 'other', 'Starting a subagent…', 'subagent'],
+    ['agent:spawn_agent', 'agent', 'Starting a subagent…', 'subagent'],
+    ['agent:wait', 'other', 'Waiting for subagents…', 'subagent'],
+    ['mcp:mingle_memory/mingle_memory_search', 'other', 'Using project memory…', 'memory'],
+    ['mcp:mingle_team/team_send', 'agent', 'Coordinating with agents…', 'team'],
+    ['mcp:example/tool', 'other', 'Using a tool…', 'tool'],
+  ] as const)('labels %s from its active tool record', (name, category, primary, activity) => {
+    expect(deriveStatusBarState({ ...defaults, toolCalls: [toolCall('tool', name, category)] })).toMatchObject({ primary, activity });
+  });
+
+  it('uses the latest live operation while retaining reported progress and ignoring stale or child activity', () => {
+    const browser = { ...toolCall('browser', 'mcp:mingle_browser/browser_open', 'browser'), startedAt: '2026-01-01T00:00:02Z' };
+    const command = { ...toolCall('command', 'shell', 'command'), startedAt: '2026-01-01T00:00:01Z' };
+    const events = [event(3, 'session.progress.status', { runId: run.id, status: { step: 'Check the page', detail: 'Testing the Example workspace' } })];
+    const toolCalls = [
+      browser, command,
+      { ...browser, id: 'old', runId: 'old-turn', startedAt: '2026-01-01T00:00:03Z' },
+      { ...browser, id: 'child', parentProviderId: 'native-child', startedAt: '2026-01-01T00:00:04Z' },
+      { ...toolCall('progress', 'mcp:mingle_progress/mingle_status_set', 'other'), startedAt: '2026-01-01T00:00:05Z' },
+    ];
+    expect(deriveStatusBarState({ ...defaults, events, toolCalls })).toMatchObject({
+      primary: 'Using browser…', secondary: 'Check the page · Testing the Example workspace',
+    });
+    expect(deriveStatusBarState({ ...defaults, events, toolCalls: [{ ...browser, status: 'completed' }] })).toMatchObject({
+      primary: 'Check the page', activity: 'progress',
+    });
+  });
+
   it('shows "Waiting for subagent to finish" while an idle agent waits on its delegated subagents', () => {
     const subagent = { id: 'sub-1', parentSessionId: session.id, childSessionId: 'child-1', name: 'a11y-review', provider: 'codex' as const, model: 'gpt-6.1-sol', task: 'Review', status: 'running' as const, requestedBy: 'agent' as const, startedAt: '2026-01-01T00:00:00Z', endedAt: null, resultPreview: null, error: null, resultDelivered: false };
     expect(deriveStatusBarState({ ...defaults, session: { ...session, status: 'idle' }, runs: [{ ...run, status: 'completed' }], delegatedSubagents: [subagent] })).toMatchObject({ primary: 'Waiting for subagent to finish', secondary: '@a11y-review' });
@@ -39,12 +82,18 @@ describe('deriveStatusBarState', () => {
     expect(deriveStatusBarState({ ...defaults, tasks: [task] })).toMatchObject({ primary: 'Update native plan', secondary: 'Step 1 of 1' });
   });
 
-  it('shows running subagent names after plan progress and excludes team tools', () => {
+  it('shows running subagent names and keeps completed team tools out of the list', () => {
     const calls = [
       { ...toolCall('task-1', 'Task', 'agent'), input: JSON.stringify({ description: 'Explore routes' }) },
-      { ...toolCall('team-1', 'mcp:mingle_team/team_send', 'agent') },
+      { ...toolCall('team-1', 'mcp:mingle_team/team_send', 'agent'), status: 'completed' as const },
     ];
     expect(deriveStatusBarState({ ...defaults, toolCalls: calls })).toMatchObject({ primary: 'Waiting for subagent to finish', secondary: 'Explore routes' });
+  });
+
+  it('does not count provider thinking activity as a native subagent', () => {
+    const calls = [toolCall('think', 'think', 'agent')];
+    expect(deriveStatusBarState({ ...defaults, runs: [{ ...run, provider: 'opencode' }], toolCalls: calls }))
+      .toMatchObject({ primary: 'Thinking…', activity: 'thinking' });
   });
 
   it('uses waiting approval and question messages when no explicit plan activity is reported', () => {
