@@ -1,85 +1,144 @@
 .chat__history { container-type: inline-size; }
 
+/* Full-height, pass-through wrapper pinned to the right edge. Only the tick list and the card take pointer events,
+   so the rail never reaches further left than 42px from the edge of the history. */
 .message-jump {
   position: absolute;
-  z-index: 3;
-  inset-inline-start: max(4px, calc((100% - var(--conversation-width)) / 2 - 34px));
-  inset-block-start: 50%;
-  translate: 0 -50%;
+  z-index: 9;
+  inset-block: 0;
+  inset-inline-end: 14px;
+  width: 28px;
   display: none;
-  max-height: min(288px, calc(100% - 48px));
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: none;
 }
 
 @container (min-width: 900px) {
   .message-jump { display: flex; }
 }
 
-.message-jump__list {
-  width: 40px;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  margin: 0;
-  padding: 2px 0;
-  list-style: none;
-  scrollbar-width: none;
+@media (hover: none) {
+  .message-jump { display: none; }
 }
+
+.message-jump__ticks {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: min(50%, 360px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.message-jump__ticks::-webkit-scrollbar { display: none; }
+.message-jump__ticks[data-fade='top'] { mask-image: linear-gradient(to bottom, transparent, black 14px); }
+.message-jump__ticks[data-fade='bottom'] { mask-image: linear-gradient(to top, transparent, black 14px); }
+.message-jump__ticks[data-fade='both'] { mask-image: linear-gradient(to bottom, transparent, black 14px, black calc(100% - 14px), transparent); }
+
+.message-jump__ticks > li { flex: none; height: 10px; }
 
 .message-jump__marker {
   display: flex;
-  width: 100%;
-  height: 24px;
+  width: 28px;
+  height: 10px;
   align-items: center;
-  padding: 0 8px;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 3px;
   background: transparent;
   color: var(--fg-3);
+  cursor: pointer;
 }
 
 .message-jump__marker span {
   width: 10px;
   height: 2px;
   border-radius: 999px;
-  background: currentColor;
-  transform-origin: left center;
-  transition: transform 160ms var(--ease-out), background-color 120ms ease-out;
+  background: var(--fg-3);
+  opacity: 0.55;
+  transform-origin: right center;
+  transition: transform 160ms var(--ease-out), opacity 120ms ease-out, background-color 120ms ease-out;
 }
 
-.message-jump__marker:is(:hover, :focus-visible) { color: var(--fg-0); }
-.message-jump__marker:is(:hover, :focus-visible) span { transform: scaleX(2.4); }
-.message-jump li:has(+ li > .message-jump__marker:is(:hover, :focus-visible)) span,
-.message-jump li:has(> .message-jump__marker:is(:hover, :focus-visible)) + li span { transform: scaleX(1.55); }
+/* Current turn: 16px. Pointer wave: hovered 20px, neighbours 16px, next neighbours 13px. */
+.message-jump__marker[data-current='true'] span { background: var(--fg-0); opacity: 1; transform: scaleX(1.6); }
+.message-jump__marker:is(:hover, :focus-visible) span { background: var(--fg-0); opacity: 1; transform: scaleX(2); }
+.message-jump__ticks li:has(+ li > .message-jump__marker:is(:hover, :focus-visible)) span,
+.message-jump__ticks li:has(> .message-jump__marker:is(:hover, :focus-visible)) + li span { transform: scaleX(1.6); }
+.message-jump__ticks li:has(+ li + li > .message-jump__marker:is(:hover, :focus-visible)) span,
+.message-jump__ticks li:has(> .message-jump__marker:is(:hover, :focus-visible)) + li + li span { transform: scaleX(1.3); }
 
-.message-jump__marker:focus-visible { outline-offset: -2px; }
+.message-jump__marker:focus-visible { outline: 1px solid var(--fg-2); outline-offset: 0; }
 
-.message-jump__hint {
+.message-jump__card {
   position: absolute;
-  inset-inline-start: calc(100% + 4px);
-  width: 268px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--bg-raised);
+  inset-block-start: 50%;
+  inset-inline-end: 100%;
+  box-sizing: border-box;
+  width: 260px;
+  max-height: min(320px, 60%);
+  padding: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-panel);
   box-shadow: var(--shadow-pop);
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+  pointer-events: auto;
   opacity: 0;
   visibility: hidden;
-  transform: translate(-4px, -50%);
-  transition: opacity 120ms ease-out, transform 150ms var(--ease-out), inset-block-start 150ms var(--ease-out), visibility 150ms;
+  transform: translate(4px, -50%);
+  transition: opacity 140ms ease-out 120ms, transform 140ms var(--ease-out) 120ms, visibility 0s linear 260ms;
 }
 
-.message-jump__hint[data-visible='true'] {
+.message-jump:is(:hover, :focus-within) .message-jump__card {
   opacity: 1;
   visibility: visible;
   transform: translate(0, -50%);
+  transition: opacity 140ms ease-out, transform 140ms var(--ease-out), visibility 0s;
 }
 
-.message-jump__hint strong { display: block; color: var(--fg-0); }
-.message-jump__hint span { display: block; margin-block-start: 4px; color: var(--fg-1); }
+.message-jump[data-dismissed='true'] .message-jump__card {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.message-jump__row {
+  display: block;
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 28px;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.message-jump__row:hover,
+.message-jump__row[data-hint='true'] { background: var(--bg-hover); color: var(--fg-0); }
+.message-jump__row[data-current='true'] { background: var(--bg-active); color: var(--fg-0); }
 
 @media (prefers-reduced-motion: reduce) {
-  .message-jump__marker span, .message-jump__hint { transition: none; }
+  .message-jump__marker span,
+  .message-jump__card { transition: none; }
 }
