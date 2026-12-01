@@ -11,9 +11,11 @@ import './SubagentStyles.css';
 const DOCKED_MIN_WIDTH = 824 + 2 * 340;
 /** Below this width the collapsed pill moves into a slim in-flow row above the transcript instead of floating. */
 const IN_FLOW_BELOW_WIDTH = 1180;
+export type SubagentHistorySection = 'finished' | 'unsuccessful';
 
 export function SubagentRail({
   subagents, delegated = [], provider, onOpen, onOpenDelegated, onCancel, userChoice = null, onUserChoice,
+  openHistory, onHistoryToggle,
 }: {
   subagents: readonly SubagentRun[];
   delegated?: readonly DelegatedSubagent[];
@@ -24,6 +26,8 @@ export function SubagentRail({
   /** The person's own expand or collapse for this session; null while they have not chosen. */
   userChoice?: boolean | null;
   onUserChoice?: (expanded: boolean) => void;
+  openHistory?: ReadonlySet<SubagentHistorySection>;
+  onHistoryToggle: (section: SubagentHistorySection, open: boolean) => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -68,8 +72,8 @@ export function SubagentRail({
 
   if (total === 0) return null;
   const history = [
-    { id: 'finished', label: 'Finished', native: subagents.filter((item) => item.status === 'completed'), delegated: delegated.filter((item) => item.status === 'completed') },
-    { id: 'unsuccessful', label: 'Cancelled / failed', native: subagents.filter((item) => item.status === 'failed' || item.status === 'interrupted'), delegated: delegated.filter((item) => item.status === 'failed' || item.status === 'cancelled') },
+    { id: 'finished' as const, label: 'Finished', native: subagents.filter((item) => item.status === 'completed'), delegated: delegated.filter((item) => item.status === 'completed') },
+    { id: 'unsuccessful' as const, label: 'Cancelled / failed', native: subagents.filter((item) => item.status === 'failed' || item.status === 'interrupted'), delegated: delegated.filter((item) => item.status === 'failed' || item.status === 'cancelled') },
   ];
   const announcement = `${liveTotal} live subagents. ${history.map((section) => `${section.native.length + section.delegated.length} ${section.label.toLowerCase()}`).join('. ')}.`;
   const renderRows = (nativeItems: readonly SubagentRun[], delegatedItems: readonly DelegatedSubagent[]) => <>
@@ -129,7 +133,8 @@ export function SubagentRail({
         {liveTotal ? <ul className="single-subagents__rows" aria-label="Live subagents">{renderRows(liveNative, liveDelegated)}</ul> : null}
         {history.map((section) => {
           const count = section.native.length + section.delegated.length;
-          return count ? <details key={section.id} className="single-subagents__history">
+          return count ? <details key={section.id} className="single-subagents__history" open={openHistory?.has(section.id) ?? false}
+            onToggle={(event) => onHistoryToggle(section.id, event.currentTarget.open)}>
             <summary>{section.label}{' '}<span>{count}</span></summary>
             <ul className="single-subagents__rows" aria-label={`${section.label} subagents`}>{renderRows(section.native, section.delegated)}</ul>
           </details> : null;

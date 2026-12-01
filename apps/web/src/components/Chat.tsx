@@ -17,7 +17,7 @@ import { TeamConsentBanner } from './team-orchestration/settings/TeamConsentBann
 import { createTranscriptDeriver } from '../lib/transcript';
 import { useSessionStreamIds, useStableById } from '../lib/transcriptHooks';
 import { SubagentChatView } from './subagents/SubagentChatView';
-import { SubagentRail } from './subagents/SubagentRail';
+import { SubagentRail, type SubagentHistorySection } from './subagents/SubagentRail';
 import { deriveStatusBarState } from './status-bar/deriveStatusBarState';
 import { api, errorMessage } from '../lib/api';
 import { useSessionHistory } from '../lib/sessionHistoryHooks';
@@ -111,6 +111,18 @@ function SingleSessionPane() {
   const findSlot = useFindSlot();
   // A manual expand or collapse of the subagents panel wins until the session changes.
   const [subagentChoice, setSubagentChoice] = useState<{ sessionId: string; expanded: boolean } | null>(null);
+  const [subagentHistory, setSubagentHistory] = useState<{ sessionId: string; open: ReadonlySet<SubagentHistorySection> }>();
+  const toggleSubagentHistory = (section: SubagentHistorySection, expanded: boolean) => {
+    if (!sessionId) return;
+    setSubagentHistory((previous) => {
+      const open = previous?.sessionId === sessionId ? previous.open : undefined;
+      if ((open?.has(section) ?? false) === expanded) return previous;
+      const next = new Set(open);
+      if (expanded) next.add(section);
+      else next.delete(section);
+      return { sessionId, open: next };
+    });
+  };
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -287,12 +299,14 @@ function SingleSessionPane() {
         <SubagentChatView key={selectedSubagent.id} subagent={selectedSubagent} provider={session.provider} calls={sessionToolCalls} onBack={closeSubagent} />
       : <>
       <div className="chat__history">
-      {hasSubagents ? <SubagentRail key={session.id} subagents={subagents} delegated={delegatedSubagents} provider={session.provider} onOpen={setSelectedSubagentId}
+      {hasSubagents ? <SubagentRail key={`subagents:${session.id}`} subagents={subagents} delegated={delegatedSubagents} provider={session.provider} onOpen={setSelectedSubagentId}
         onOpenDelegated={(item) => useMingle.getState().selectSession(item.childSessionId)}
         onCancel={(item) => void api.cancelSubagent(item.id).then(() => useMingle.getState().refreshNow()).catch((error) => useMingle.getState().toast('error', errorMessage(error)))}
+        openHistory={subagentHistory?.sessionId === session.id ? subagentHistory.open : undefined}
+        onHistoryToggle={toggleSubagentHistory}
         userChoice={subagentChoice?.sessionId === session.id ? subagentChoice.expanded : null}
         onUserChoice={(expanded) => setSubagentChoice({ sessionId: session.id, expanded })} /> : null}
-      <MessageJumpRail key={session.id} messages={messages} onJump={jumpToMessage} />
+      <MessageJumpRail key={`message-jump:${session.id}`} messages={messages} onJump={jumpToMessage} />
       <div
         className="chat__scroll" ref={scroller} onWheel={() => { stopSettling(); markScrollIntent(); }} onTouchStart={() => { stopSettling(); markScrollIntent(); }} onPointerDown={() => { stopSettling(); markScrollIntent(); }} onKeyDown={() => { stopSettling(); markScrollIntent(); }} role="log" aria-live="polite" aria-label={`Conversation with ${session.name}`}
         onScroll={(e) => {
