@@ -10,6 +10,7 @@
 }
 
 /* Keep the transcript centered on the composer with classic vertical scrollbars. */
+.chat__history { container-type: inline-size; }
 .chat__history > .chat__scroll { scrollbar-gutter: stable both-edges; }
 
 /*
@@ -20,6 +21,11 @@
  * were never shown use these estimates.
  */
 .chat__inner--history {
+  /* Use the pane width before scrollbar gutters, matching the composer's outer width and padding. */
+  width: calc(min(var(--conversation-width), 100cqi) - 2 * var(--conversation-gutter));
+  max-width: 100%;
+  padding-inline: 0;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 14px;
 }
@@ -144,9 +150,10 @@
   padding: 8px var(--conversation-gutter, 28px) 14px;
 }
 
+.chat--new { --conversation-width: 680px; }
 .chat--new > .chat__history { flex: 0 1 auto; margin-block-start: auto; }
-.chat--new > .chat__history .chat__inner { width: min(680px, 100%); padding-block: 12px; }
-.chat--new > .composer-wrap { width: min(680px, 100%); margin-block-end: auto; }
+.chat--new > .chat__history .chat__inner { padding-block: 12px; }
+.chat--new > .composer-wrap { margin-block-end: auto; }
 .chat--new .composer__input { min-height: 58px; }
 
 .composer {
@@ -356,7 +363,7 @@
 
 @media (max-width: 899px) {
   .chat { --conversation-gutter: 16px; }
-  .chat__inner { padding: 20px var(--conversation-gutter, 16px) 16px; }
+  .chat__inner { padding-block: 20px 16px; }
   .msg__bubble { max-width: 88%; }
   .composer-wrap { padding-block: 6px 15px; }
 }

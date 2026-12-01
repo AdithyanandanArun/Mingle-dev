@@ -1,5 +1,3 @@
-.chat__history { container-type: inline-size; }
-
 /* Only the tick list and card take pointer events along the leading edge of the conversation. */
 .message-jump {
   position: absolute;

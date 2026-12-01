@@ -162,25 +162,33 @@ try {
     assert.equal(await group('run-latest', 'Reported by the agent').locator('text=/goal complete/i').count(), 0);
   });
 
-  await test('expanded and collapsed reviews stay centered above the composer in a scrolling transcript', async () => {
+  await test('reviews and assistant text match both composer edges even with a wide activity summary', async () => {
     await fresh();
-    for (const width of [1100, 390]) {
+    await page.locator('.run-activity__counts').last().evaluate((summary) => {
+      // A long, non-wrapping activity summary previously grew the implicit transcript column.
+      summary.textContent = 'Ran 999999 commands · 999999 browser actions · 999999 file operations · 999999 searches · 999999 agent actions · 999999 other tools · 999999 failed';
+    });
+    for (const width of [1440, 900, 780, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      await settle();
       const geometry = await page.evaluate(() => {
         const scroller = document.querySelector('.chat__history > .chat__scroll');
-        const center = (element) => {
-          const { left, width } = element.getBoundingClientRect();
-          return left + width / 2;
+        const summary = [...scroller.querySelectorAll('.run-activity__counts')].at(-1);
+        const edges = (element) => {
+          const { left, right } = element.getBoundingClientRect();
+          return { left, right };
         };
         return {
           scrolls: scroller.scrollHeight > scroller.clientHeight,
-          composer: center(document.querySelector('.composer-surface')),
-          reviews: [...scroller.querySelectorAll('.run-review')].map(center),
+          composer: edges(document.querySelector('.composer-surface')),
+          rows: [...scroller.querySelectorAll('.run-review, .msg--assistant .msg__content')].filter(el => el.checkVisibility({ contentVisibilityAuto: true })).map(edges),
+          summaryTruncated: summary.scrollWidth > summary.clientWidth,
         };
       });
       assert.ok(geometry.scrolls, 'fixture needs a vertical scrollbar');
-      for (const midpoint of geometry.reviews) {
-        assert.ok(Math.abs(midpoint - geometry.composer) <= 1, `review center ${midpoint} should match composer center ${geometry.composer} at ${width}px`);
+      assert.ok(geometry.rows.length && geometry.summaryTruncated);
+      for (const row of geometry.rows) {
+        for (const edge of ['left', 'right']) assert.ok(Math.abs(row[edge] - geometry.composer[edge]) <= 1, `transcript ${edge} ${row[edge]} should match composer ${edge} ${geometry.composer[edge]} at ${width}px`);
       }
     }
   });
