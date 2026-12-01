@@ -28,11 +28,10 @@ describe('ProviderLogo', () => {
     expect(dark).toContain('#EEEEEE');
   });
 
-  it('renders Codex as the neutral glyph, not an OpenAI logo path', () => {
+  it('uses the Codex app mark', () => {
     const html = render('codex');
-    expect(html.startsWith('<svg')).toBe(true);
-    expect(html).not.toContain('<img');
-    // The OpenAI blossom path begins with this coordinate sequence.
-    expect(html).not.toContain('M304.246');
+    expect(html).toContain('<img');
+    expect(html).toContain('codex-app-mark.png');
+    expect(html).toContain('alt=""');
   });
 });
