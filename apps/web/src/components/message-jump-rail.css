@@ -139,5 +139,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .message-jump__marker span,
-  .message-jump__card { transition: none; }
+  .message-jump__card,
+  .message-jump:is(:hover, :focus-within) .message-jump__card { transition: none; }
 }
