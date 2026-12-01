@@ -93,6 +93,12 @@ export function MessageJumpRail({ messages, onJump }: {
 
   if (turns.length < 2) return null;
 
+  // Opening the card always shows the current row; hovering ticks afterwards only moves the card for that tick.
+  const openCard = () => {
+    setDismissed(false);
+    revealRow(panel.current, activeIndex);
+  };
+
   const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -108,14 +114,20 @@ export function MessageJumpRail({ messages, onJump }: {
       : event.key === 'End' ? buttons.at(-1) : undefined;
     if (!next) return;
     event.preventDefault();
+    setDismissed(false);
     next.focus();
   };
 
   return <nav ref={nav} className="message-jump" aria-label="Jump to message" data-dismissed={dismissed}
-    onPointerEnter={() => setDismissed(false)}
+    onPointerEnter={openCard}
     onPointerLeave={() => setHintId(undefined)}
+    onFocus={(event: FocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) openCard();
+    }}
     onBlur={(event: FocusEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHintId(undefined);
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      setHintId(undefined);
+      setDismissed(false);
     }}>
     <ol ref={ticks} className="message-jump__ticks" data-fade={fade}
       onScroll={(event: UIEvent<HTMLOListElement>) => setFade(fadeFor(event.currentTarget))}>
@@ -125,6 +137,7 @@ export function MessageJumpRail({ messages, onJump }: {
           data-current={turn.id === activeId}
           onPointerEnter={(event: PointerEvent<HTMLButtonElement>) => {
             if (event.pointerType === 'touch') return;
+            setDismissed(false);
             setHintId(turn.id);
             revealRow(panel.current, index);
           }}
@@ -134,7 +147,10 @@ export function MessageJumpRail({ messages, onJump }: {
             revealRow(panel.current, index);
           }}
           onKeyDown={navigate}
-          onClick={() => onJump(turn.id)}>
+          onClick={() => {
+            setDismissed(true);
+            onJump(turn.id);
+          }}>
           <span aria-hidden="true" />
         </button>
       </li>)}
@@ -143,7 +159,10 @@ export function MessageJumpRail({ messages, onJump }: {
       {turns.map((turn) => <button key={turn.id} type="button" tabIndex={-1} className="message-jump__row"
         data-current={turn.id === activeId} data-hint={turn.id === hintId}
         onPointerEnter={() => setHintId(turn.id)}
-        onClick={() => onJump(turn.id)}>{turn.title}</button>)}
+        onClick={() => {
+          setDismissed(true);
+          onJump(turn.id);
+        }}>{turn.title}</button>)}
     </div>
   </nav>;
 }
