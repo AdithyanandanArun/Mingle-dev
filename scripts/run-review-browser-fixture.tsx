@@ -209,20 +209,20 @@ const publish = () => useMingle.setState({ boot: JSON.parse(JSON.stringify(boots
   unmount() { root?.unmount(); root = null; },
   publish,
   /** A new run starts and later finishes: the card appears only once it has finished. */
-  startLive() {
-    const n = 10;
-    messages.push({ id: `u${n}`, sessionId: 'a', role: 'user', content: 'Example request 10: a live run.', createdAt: stamp(n * 100) });
-    const live: SessionRun = { id: 'run-live', sessionId: 'a', userMessageId: `u${n}`, provider: 'claude', model: 'example-model', status: 'running', startedAt: stamp(n * 100), finishedAt: null, durationMs: null, toolCount: 0, toolCounts: {}, changes: null };
+  startLive(id = 'run-live', n = 10) {
+    messages.push({ id: `u${n}`, sessionId: 'a', role: 'user', content: `Example request ${n}: a live run.`, createdAt: stamp(n * 100) });
+    const live: SessionRun = { id, sessionId: 'a', userMessageId: `u${n}`, provider: 'claude', model: 'example-model', status: 'running', startedAt: stamp(n * 100), finishedAt: null, durationMs: null, toolCount: 0, toolCounts: {}, changes: null };
     db.runs.set(live.id, live);
     session.status = 'running';
     publish();
   },
-  finishLive(toolCount = 1) {
-    const base = db.runs.get('run-live')!;
-    fullTools['run-live'] = Array.from({ length: toolCount }, (_, i) => tool(`live-${i}`, 'run-live', 1000 + i, { command: `live-step-${i}`, exitCode: 0 }));
-    carried['run-live'] = toolCount;
-    messages.push({ id: 'a10', sessionId: 'a', role: 'assistant', runId: 'run-live', content: 'Example reply 10 from run-live.', createdAt: stamp(1050) });
-    db.runs.set(base.id, { ...base, status: 'completed', finishedAt: stamp(1040), durationMs: 40_000, toolCount, toolCounts: { command: toolCount }, changes: capture([file('src/live.ts', 'A', 1, 0)]) });
+  /** Finishes a run started by startLive; without changes it has commands only (or nothing at all when toolCount is 0). */
+  finishLive(toolCount = 1, withChanges = true, id = 'run-live', n = 10) {
+    const base = db.runs.get(id)!;
+    fullTools[id] = Array.from({ length: toolCount }, (_, i) => tool(`${id}-${i}`, id, 1000 + n * 10 + i, { command: `live-step-${i}`, exitCode: 0 }));
+    carried[id] = toolCount;
+    messages.push({ id: `a${n}`, sessionId: 'a', role: 'assistant', runId: id, content: `Example reply ${n} from ${id}.`, createdAt: stamp(n * 100 + 50) });
+    db.runs.set(base.id, { ...base, status: 'completed', finishedAt: stamp(n * 100 + 40), durationMs: 40_000, toolCount, toolCounts: toolCount ? { command: toolCount } : {}, changes: withChanges ? capture([file('src/live.ts', 'A', 1, 0)]) : null });
     session.status = 'idle';
     publish();
   },

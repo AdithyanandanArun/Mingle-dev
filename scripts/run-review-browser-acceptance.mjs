@@ -72,7 +72,7 @@ try {
     assert.equal(await page.locator('section.run-review .run-changes').count(), 7, 'one embedded list for each of the seven runs with saved or unavailable changes');
     for (const id of ['run-ok', 'run-nocalls', 'run-latest']) assert.equal(await card(id).locator('.run-changes').count(), 1);
     const where = await page.evaluate(() => {
-      const text = (needle) => { const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (walker.nextNode()) if (walker.currentNode.textContent.includes(needle)) return walker.currentNode.parentElement; return null; };
+      const text = (needle) => { const walker = document.createTreeWalker(document.querySelector('.chat__inner') ?? document.body, NodeFilter.SHOW_TEXT); while (walker.nextNode()) if (walker.currentNode.textContent.includes(needle)) return walker.currentNode.parentElement; return null; };
       const before = (a, b) => Boolean(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
       const cardEl = (id) => document.querySelector(`section.run-review[data-run-id="${id}"]`);
       return {
@@ -94,19 +94,59 @@ try {
     report.requestsAtMount = log.length;
   });
 
-  await test('routine reviews start collapsed and retain access to recorded changes and commands', async () => {
+  await test('the newest, changed, failed, interrupted and goal runs open by default; an older run with only commands starts collapsed', async () => {
     await fresh();
-    const review = card('run-ok');
-    assert.equal(await details('run-ok').evaluate((el) => el.open), false, 'routine reviews start collapsed');
-    await openReview('run-ok');
-    assert.equal(await evidenceDetails('run-ok').count(), 1);
+    const open = (id) => details(id).evaluate((el) => el.open);
+    for (const id of ['run-latest', 'run-ok', 'run-nocalls', 'run-partial', 'run-failed', 'run-interrupted', 'run-goal', 'run-orphan']) assert.equal(await open(id), true, `${id} opens by default`);
+    for (const id of ['run-unavail', 'run-tool-failure']) assert.equal(await open(id), false, `${id} starts as a collapsed header`);
     assert.equal(await evidenceDetails('run-ok').evaluate((el) => el.open), false, 'Review details starts closed');
-    await review.getByText('Recorded by Mingle', { exact: true }).waitFor();
-    await review.locator('.run-changes').waitFor();
-    await review.getByText(/4 commands? recorded/, { exact: false }).waitFor();
-    assert.equal(await review.locator('.run-review__evidence .run-review__list[aria-label="Commands recorded for this turn"]').isVisible(), false, 'command rows are hidden until evidence opens');
-    assert.equal(await group('run-ok', 'Reported by the agent').isVisible(), false, 'agent content is hidden until evidence opens');
-    assert.equal(await evidenceDetails('run-ok').locator('> summary').innerText(), 'Review details');
+    assert.equal(await group('run-ok', 'Recorded by Mingle').isVisible(), true);
+    await settle();
+    assert.equal((await reviews('run-ok')).length, 0, 'an open older card asks for no evidence until Review details opens');
+    assert.equal((await reviews('run-unavail')).length, 0);
+    await openReview('run-unavail');
+    await card('run-unavail').getByText('Changes unavailable').waitFor();
+    assert.match(await summaryOf('run-unavail'), /3 commands/);
+    assert.equal((await reviews('run-unavail')).length, 0, 'opening the header alone does not load evidence');
+  });
+
+  await test('a choice made on an older card survives a newer run; an untouched card follows the default when the newer run finishes', async () => {
+    await fresh();
+    await settle();
+    await openReview('run-unavail');
+    await details('run-ok').locator('> summary').click();
+    await page.waitForFunction(() => !document.querySelector('section[data-run-id="run-ok"] details.run-review__details').open);
+    // A command-only run becomes the newest and opens by default; it has no changes to keep it open once a newer run arrives.
+    await page.evaluate(() => { window.__review.startLive('run-live', 10); });
+    await page.evaluate(() => window.__review.finishLive(1, false, 'run-live', 10));
+    await card('run-live').waitFor();
+    assert.equal(await details('run-live').evaluate((el) => el.open), true, 'the newest run opens');
+    // Limitation: `latest` counts a running run too, so the previous card's default changes as soon as the newer run starts.
+    await page.evaluate(() => { window.__review.startLive('run-live-2', 11); });
+    await page.evaluate(() => window.__review.finishLive(1, true, 'run-live-2', 11));
+    await card('run-live-2').waitFor();
+    await page.waitForFunction(() => !document.querySelector('section[data-run-id="run-live"] details.run-review__details').open);
+    assert.equal(await details('run-live').evaluate((el) => el.open), false, 'an untouched card collapses to its default');
+    assert.equal(await details('run-live-2').evaluate((el) => el.open), true, 'the new newest run opens');
+    assert.equal(await details('run-unavail').evaluate((el) => el.open), true, 'a card the person opened stays open');
+    assert.equal(await details('run-ok').evaluate((el) => el.open), false, 'a card the person closed stays closed');
+  });
+
+  await test('when a newer run finishes, the card the reader is looking at does not move', async () => {
+    await fresh();
+    await settle();
+    await page.evaluate(() => window.__review.clearLog());
+    const header = card('run-latest').locator('> details > summary');
+    await header.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await settle();
+    const before = await header.evaluate((el) => el.getBoundingClientRect().top);
+    await page.evaluate(() => window.__review.startLive());
+    await settle();
+    await page.evaluate(() => window.__review.finishLive(1));
+    await card('run-live').waitFor();
+    await settle();
+    const after = await header.evaluate((el) => el.getBoundingClientRect().top);
+    assert.ok(Math.abs(after - before) <= 1, `header moved from ${before} to ${after}`);
   });
 
   await test('a finished provider turn is labelled as exactly that and kept apart from what the agent says', async () => {

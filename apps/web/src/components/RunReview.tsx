@@ -4,7 +4,7 @@ import { api, errorMessage } from '../lib/api';
 import { formatToolDuration } from '../lib/toolRecords';
 import {
   changesVisible, checklistSummary, commandOutcome, commandsSummary, commandWentWrong, deriveCommands, extraProblems, GOAL_OUTCOME_LABEL, GOAL_STATE_LABEL,
-  hasReviewContent, STEP_STATUS_LABEL, turnStatusLabel,
+  hasReviewContent, reviewOpenByDefault, STEP_STATUS_LABEL, turnStatusLabel,
 } from '../lib/runReview';
 import type { RunBlock } from '../lib/transcript';
 import { RunChanges } from './RunChanges';
@@ -66,10 +66,12 @@ const FAILURE_KIND: Record<string, string> = {
 export function RunReview({ block }: { block: RunBlock }) {
   const { run, calls, hints, latest } = block;
   const ids = { recorded: useId(), agent: useId() };
-  const [basicOpen, setBasicOpen] = useState(() => latest && (run.status !== 'completed' || hints.goalTurn));
+  // A person's choice sticks to this card; until they make one the card follows the default as runs arrive.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const open = choice ?? reviewOpenByDefault({ run, hints, latest });
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   // The basic review uses the snapshot. Older runs fetch full evidence when its disclosure opens.
-  const { state, retry } = useRunReviewEvidence(run, calls, latest || hints.goalTurn || (basicOpen && evidenceOpen));
+  const { state, retry } = useRunReviewEvidence(run, calls, latest || hints.goalTurn || (open && evidenceOpen));
   // Evidence read for an older version of the run record is not shown as if it described the current one.
   const evidence = state.phase !== 'idle' && state.key === evidenceKey(run, calls) ? state.data : null;
   const commands = useMemo(() => deriveCommands(run, calls, evidence), [run, calls, evidence]);
@@ -78,7 +80,7 @@ export function RunReview({ block }: { block: RunBlock }) {
   if (!hasReviewContent({ run, hints })) return null;
 
   const toggleBasic = (event: SyntheticEvent<HTMLDetailsElement>) => {
-    if (event.target === event.currentTarget) setBasicOpen(event.currentTarget.open);
+    if (event.target === event.currentTarget && event.currentTarget.open !== open) setChoice(event.currentTarget.open);
   };
   const toggleEvidence = (event: SyntheticEvent<HTMLDetailsElement>) => {
     if (event.target === event.currentTarget) setEvidenceOpen(event.currentTarget.open);
@@ -97,7 +99,7 @@ export function RunReview({ block }: { block: RunBlock }) {
 
   return (
     <section className={`run-review is-${run.status}`} aria-label="Review of this turn" data-run-review-id={run.id} data-run-id={run.id} tabIndex={-1}>
-      <details className="run-review__details" open={basicOpen} onToggle={toggleBasic}>
+      <details className="run-review__details" open={open} onToggle={toggleBasic}>
         <summary className="run-review__summary">
           <span className="run-review__title">Turn review</span>
           <span className="run-review__status">{turnStatusLabel(run.status)}</span>

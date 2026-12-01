@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { RunReviewEvidence, SessionRun, SessionWorkflow, Task, ToolCall } from '@mingle/contracts';
+import type { RunChangesSummary, RunReviewEvidence, SessionRun, SessionWorkflow, Task, ToolCall } from '@mingle/contracts';
 import {
-  changesVisible, commandOutcome, commandsSummary, commandWentWrong, deriveCommands, deriveReviewHints, extraProblems, hasReviewContent, NO_HINTS, turnStatusLabel,
+  changesVisible, commandOutcome, commandsSummary, commandWentWrong, deriveCommands, deriveReviewHints, extraProblems, hasReviewContent, NO_HINTS, reviewOpenByDefault,
+  turnStatusLabel,
 } from './runReview';
 
 const T = '2026-11-04T10:00:00.000Z';
@@ -139,5 +140,21 @@ describe('per-run hints', () => {
     expect(edited).not.toBe(first);
     expect(edited.get('r2')).toBe(first.get('r2'));
     expect(edited.get('r1')).not.toBe(first.get('r1'));
+  });
+});
+
+describe('default open state', () => {
+  const capture = (fileCount: number): RunChangesSummary => ({ status: 'available', capturedAt: T, fileCount, files: [], additions: 0, deletions: 0, truncated: false, notices: [] });
+  it('opens the newest run, runs with recorded file changes, failed or interrupted runs, and goal turns', () => {
+    expect(reviewOpenByDefault({ run: run(), hints: NO_HINTS, latest: true })).toBe(true);
+    expect(reviewOpenByDefault({ run: run({ changes: capture(2) }), hints: NO_HINTS, latest: false })).toBe(true);
+    expect(reviewOpenByDefault({ run: run({ status: 'failed' }), hints: NO_HINTS, latest: false })).toBe(true);
+    expect(reviewOpenByDefault({ run: run({ status: 'interrupted' }), hints: NO_HINTS, latest: false })).toBe(true);
+    expect(reviewOpenByDefault({ run: run({ toolCount: 1 }), hints: { ...NO_HINTS, goalTurn: true }, latest: false })).toBe(true);
+  });
+  it('keeps an older command-only or unavailable-capture run collapsed', () => {
+    expect(reviewOpenByDefault({ run: run({ toolCount: 3, toolCounts: { command: 3 } }), hints: NO_HINTS, latest: false })).toBe(false);
+    expect(reviewOpenByDefault({ run: run({ changes: capture(0) }), hints: NO_HINTS, latest: false })).toBe(false);
+    expect(reviewOpenByDefault({ run: run({ changes: { ...capture(0), status: 'unavailable' } }), hints: NO_HINTS, latest: false })).toBe(false);
   });
 });

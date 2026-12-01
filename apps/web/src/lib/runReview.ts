@@ -137,6 +137,15 @@ export function hasReviewContent({ run, hints }: ReviewVisibility): boolean {
   return changesVisible(run.changes) || run.toolCount > 0 || run.status !== 'completed' || hints.checklist.length > 0 || hints.goalTurn;
 }
 
+export interface ReviewOpenFacts { run: SessionRun; hints: RunReviewHints; latest: boolean }
+/**
+ * Whether a card opens when a person has not chosen. The newest run, any run with recorded file changes, any run that failed or
+ * was interrupted, and a goal turn open; an older run with only commands (or nothing recorded) stays a collapsed header.
+ */
+export function reviewOpenByDefault({ run, hints, latest }: ReviewOpenFacts): boolean {
+  return latest || run.status !== 'completed' || hints.goalTurn || (run.changes?.status === 'available' && run.changes.fileCount > 0);
+}
+
 export function turnStatusLabel(status: SessionRun['status']): string {
   if (status === 'completed') return 'Provider turn completed';
   if (status === 'failed') return 'Provider turn failed';
