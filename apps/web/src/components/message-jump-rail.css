@@ -1,12 +1,11 @@
 .chat__history { container-type: inline-size; }
 
-/* Full-height, pass-through wrapper pinned to the right edge. Only the tick list and the card take pointer events,
-   so the rail never reaches further left than 42px from the edge of the history. */
+/* Only the tick list and card take pointer events along the leading edge of the conversation. */
 .message-jump {
   position: absolute;
   z-index: 9;
   inset-block: 0;
-  inset-inline-end: 14px;
+  inset-inline-start: 14px;
   width: 28px;
   display: none;
   flex-direction: column;
@@ -48,7 +47,7 @@
   width: 28px;
   height: 10px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   margin: 0;
   padding: 0;
   border: 0;
@@ -64,7 +63,7 @@
   border-radius: 999px;
   background: var(--fg-3);
   opacity: 0.55;
-  transform-origin: right center;
+  transform-origin: left center;
   transition: transform 160ms var(--ease-out), opacity 120ms ease-out, background-color 120ms ease-out;
 }
 
@@ -81,7 +80,7 @@
 .message-jump__card {
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-end: 100%;
+  inset-inline-start: 100%;
   box-sizing: border-box;
   width: 260px;
   max-height: min(320px, 60%);
@@ -97,7 +96,7 @@
   pointer-events: auto;
   opacity: 0;
   visibility: hidden;
-  transform: translate(4px, -50%);
+  transform: translate(-4px, -50%);
   transition: opacity 140ms ease-out 120ms, transform 140ms var(--ease-out) 120ms, visibility 0s linear 260ms;
 }
 
