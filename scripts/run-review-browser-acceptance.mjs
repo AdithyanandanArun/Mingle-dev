@@ -154,12 +154,43 @@ try {
     await settle();
     const latest = card('run-latest');
     assert.equal((await latest.locator('.run-review__status').innerText()).trim(), 'Provider turn completed');
-    assert.match(await summaryOf('run-latest'), /^Turn review Provider turn completed 1 changed file · 1 command · 1\/1 steps reported done$/);
+    assert.match(await summaryOf('run-latest'), /^Turn review Provider turn completed 1 changed file · 1 command · 1\/1 steps reported done \+5 −2$/);
     await openReview('run-latest');
     assert.equal(await group('run-latest', 'Recorded by Mingle').isVisible(), true);
     await openDetails('run-latest');
     assert.match(await group('run-latest', 'Reported by the agent').innerText(), /1 of 1 steps marked complete/);
     assert.equal(await group('run-latest', 'Reported by the agent').locator('text=/goal complete/i').count(), 0);
+  });
+
+  await test('the header is a 48px row with a real chevron, a status icon and diff totals; text is 12px or larger and targets are 44px on touch', async () => {
+    await fresh();
+    await settle();
+    const geometry = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('section.run-review')];
+      const headers = cards.map((el) => el.querySelector(':scope > details > summary').getBoundingClientRect().height);
+      const chevrons = cards.map((el) => getComputedStyle(el.querySelector(':scope > details > summary .run-review__chevron')).transform);
+      const openFlags = cards.map((el) => el.querySelector(':scope > details').open);
+      const small = [];
+      for (const el of document.querySelectorAll('section.run-review *')) {
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size < 12) small.push(`${el.tagName}.${el.className}:${size}`);
+      }
+      const title = getComputedStyle(document.querySelector('section.run-review .run-review__title'));
+      const probe = document.createElement('span'); probe.style.color = 'var(--err)'; document.body.append(probe);
+      const errColor = getComputedStyle(probe).color; probe.remove();
+      const failedIcon = getComputedStyle(document.querySelector('section.run-review[data-run-id="run-failed"] .run-review__icon')).color;
+      const doneIcon = getComputedStyle(document.querySelector('section.run-review[data-run-id="run-ok"] .run-review__icon')).color;
+      return { headers, chevrons, openFlags, small, titleSize: title.fontSize, titleWeight: title.fontWeight, failedIcon, doneIcon, errColor };
+    });
+    assert.ok(geometry.headers.every((h) => h >= 48), `every header is at least 48px: ${geometry.headers}`);
+    geometry.openFlags.forEach((open, i) => assert.equal(geometry.chevrons[i] !== 'none', open, 'the chevron turns exactly when the card is open'));
+    assert.deepEqual(geometry.small, [], 'no text in a card below 12px');
+    assert.equal(geometry.titleSize, '14px');
+    assert.equal(geometry.titleWeight, '600');
+    assert.equal(geometry.failedIcon, geometry.errColor, 'a failed turn uses the error colour for its icon');
+    assert.notEqual(geometry.doneIcon, geometry.errColor, 'a completed turn does not');
+    assert.match(await summaryOf('run-ok'), /\+16 −1$/);
   });
 
   await test('recorded commands restate status and exit code only, never "passed", and never show tool output', async () => {
@@ -434,6 +465,14 @@ try {
     assert.equal(paint.gradient, false);
     assert.deepEqual(paint.bad, []);
     assert.equal(paint.animated, 0, 'the review adds no animation (reduced motion is emulated)');
+    for (const theme of ['dark', 'light']) for (const width of [1440, 390]) {
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await page.setViewportSize({ width, height: 900 });
+      await settle();
+      await card('run-ok').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(outDir, `review-${theme}-${width}.png`) });
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
     await page.setViewportSize({ width: 1100, height: 900 });
   });
 

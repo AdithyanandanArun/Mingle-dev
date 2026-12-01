@@ -1,42 +1,78 @@
-/* Completion review: one flat card per finished run. Neutral surfaces only; wrapping is allowed everywhere so 390px stays readable. */
+/* Completion review: one calm card per finished run. Neutral tokens only; ok/err/diff colours mark outcomes and changes. */
 .run-review {
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--line-soft);
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--bg-panel);
   color: var(--fg-1);
-  font-size: 12px;
+  font-size: calc(13px * var(--font-scale, 1));
 }
-.run-review__title { color: var(--fg-0); font-weight: 550; }
-.run-review__status { color: var(--fg-2); font-size: 11px; }
-.run-review.is-failed .run-review__status, .run-review.is-interrupted .run-review__status { color: var(--err); }
-.run-review__group { display: grid; gap: 6px; min-width: 0; padding: 8px 12px 10px; border-top: 1px solid var(--line-soft); }
-.run-review__group:empty { display: none; }
-.run-review__label { margin: 0; color: var(--fg-3); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
-.run-review__line { display: grid; gap: 4px; margin: 0; color: var(--fg-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.run-review__line.is-bad, .run-review__list li.is-bad .run-review__outcome { color: var(--err); }
-.run-review__quiet { color: var(--fg-3); font-size: 11px; }
-.run-review__caveat { margin: 0; color: var(--fg-3); font-size: 11px; line-height: 1.45; }
-.run-review__details { min-width: 0; }
-.run-review__summary { display: flex; min-height: 36px; flex-wrap: wrap; align-items: center; gap: 3px 10px; padding: 6px 12px; list-style: none; color: var(--fg-1); cursor: pointer; }
+.run-review__summary {
+  display: flex;
+  min-height: 48px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 10px 14px;
+  list-style: none;
+  color: var(--fg-1);
+  cursor: pointer;
+}
 .run-review__summary::-webkit-details-marker { display: none; }
-.run-review__summary::before { content: '▸'; color: var(--fg-3); font-size: 10px; }
-details[open] > .run-review__summary::before { content: '▾'; }
 .run-review__summary:hover { background: var(--bg-hover); }
-.run-review__summary:focus-visible, .run-review__retry:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.run-review__evidence-summary { min-height: 28px; border-top: 1px solid var(--line-soft); font-size: 11px; }
-.run-review__counts { margin-inline-start: auto; color: var(--fg-2); font-size: 11px; }
-.run-review__body { display: grid; gap: 7px; }
+.run-review__summary:focus-visible, .run-review__evidence-summary:focus-visible, .run-review__retry:focus-visible, .run-review .run-changes button:focus-visible {
+  outline: 2px solid var(--fg-1);
+  outline-offset: -2px;
+}
+.run-review__chevron { flex: none; color: var(--fg-3); transition: transform 140ms ease; }
+details[open] > .run-review__summary .run-review__chevron, details[open] > .run-review__evidence-summary .run-review__chevron { transform: rotate(90deg); }
+.run-review__icon { flex: none; color: var(--fg-2); }
+.run-review.is-failed .run-review__icon, .run-review.is-interrupted .run-review__icon { color: var(--err); }
+.run-review__title { color: var(--fg-0); font-size: calc(14px * var(--font-scale, 1)); font-weight: 600; }
+.run-review__status { color: var(--fg-2); font-size: calc(13px * var(--font-scale, 1)); }
+.run-review__counts { margin-inline-start: auto; color: var(--fg-1); font-size: calc(12.5px * var(--font-scale, 1)); font-variant-numeric: tabular-nums; }
+.run-review__diff { display: inline-flex; gap: 8px; color: var(--fg-1); font-size: calc(12.5px * var(--font-scale, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-review__diff .add { color: var(--ok); font-weight: 500; }
+.run-review__diff .del { color: var(--err); font-weight: 500; }
+.run-review__details { min-width: 0; }
+.run-review__details > .run-review__group { border-top: 1px solid var(--line-soft); }
+.run-review__group { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; }
+.run-review__group + .run-review__group { border-top: 1px solid var(--line-soft); }
+.run-review__group:empty { display: none; }
+.run-review__label { margin: 0; color: var(--fg-2); font-size: calc(12px * var(--font-scale, 1)); font-weight: 500; }
+.run-review__line { display: grid; gap: 4px; margin: 0; color: var(--fg-2); font-size: calc(13px * var(--font-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; }
+.run-review__line.is-bad, .run-review__list li.is-bad .run-review__outcome { color: var(--err); }
+.run-review__quiet { color: var(--fg-3); font-size: calc(12px * var(--font-scale, 1)); }
+.run-review__caveat { margin: 0; color: var(--fg-2); font-size: calc(12px * var(--font-scale, 1)); line-height: 1.45; }
+.run-review__evidence { min-width: 0; border-top: 1px solid var(--line-soft); }
+.run-review__evidence-summary {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  list-style: none;
+  color: var(--fg-1);
+  font-size: calc(13px * var(--font-scale, 1));
+  cursor: pointer;
+}
+.run-review__evidence-summary::-webkit-details-marker { display: none; }
+.run-review__evidence-summary:hover { background: var(--bg-hover); }
+.run-review__body { display: grid; gap: 10px; }
 .run-review__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .run-review__list li { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
-.run-review__command { min-width: 0; flex: 1 1 16ch; color: var(--fg-1); font: 11px/1.45 var(--font-mono); overflow-wrap: anywhere; }
-.run-review__outcome { flex: none; color: var(--fg-3); font: 11px/1.45 var(--font-mono); }
-.run-review__retry { min-height: 26px; margin-left: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-panel); color: var(--fg-1); font: inherit; cursor: pointer; }
-/* The embedded changes list keeps its own header, file tree and saved-diff dialog; the card supplies the heading. */
-.run-review .run-changes--embedded { border-radius: 7px; background: transparent; }
-@media (max-width: 599px) {
-  .run-review__group, .run-review__summary { padding-inline: 10px; }
-  .run-review__counts { margin-inline-start: 0; }
+.run-review__command { min-width: 0; flex: 1 1 16ch; color: var(--fg-1); font: calc(12px * var(--font-scale, 1))/1.45 var(--font-mono); overflow-wrap: anywhere; }
+.run-review__outcome { flex: none; color: var(--fg-2); font: calc(12px * var(--font-scale, 1))/1.45 var(--font-mono); }
+.run-review__retry { min-height: 30px; margin-left: 6px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--fg-1); font: inherit; cursor: pointer; }
+.run-review__retry:hover { background: var(--bg-hover); }
+/* The embedded changes list is part of the card: no frame of its own, the card supplies the heading. */
+.run-review .run-changes--embedded { border: 0; border-radius: 0; background: transparent; }
+@media (pointer: coarse) {
+  .run-review__summary, .run-review__evidence-summary, .run-review__retry { min-height: 44px; }
+  .run-review__summary { padding-block: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-review__chevron { transition: none; }
 }

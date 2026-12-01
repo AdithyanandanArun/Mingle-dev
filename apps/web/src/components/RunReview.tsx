@@ -7,6 +7,7 @@ import {
   hasReviewContent, reviewOpenByDefault, STEP_STATUS_LABEL, turnStatusLabel,
 } from '../lib/runReview';
 import type { RunBlock } from '../lib/transcript';
+import { ChevronRight, CircleAlert, CircleCheck } from 'lucide-react';
 import { RunChanges } from './RunChanges';
 
 type EvidenceState =
@@ -101,9 +102,12 @@ export function RunReview({ block }: { block: RunBlock }) {
     <section className={`run-review is-${run.status}`} aria-label="Review of this turn" data-run-review-id={run.id} data-run-id={run.id} tabIndex={-1}>
       <details className="run-review__details" open={open} onToggle={toggleBasic}>
         <summary className="run-review__summary">
+          <ChevronRight className="run-review__chevron" size={16} aria-hidden="true" />
+          {run.status === 'completed' ? <CircleCheck className="run-review__icon" size={16} aria-hidden="true" /> : <CircleAlert className="run-review__icon" size={16} aria-hidden="true" />}
           <span className="run-review__title">Turn review</span>
           <span className="run-review__status">{turnStatusLabel(run.status)}</span>
           {counts.length > 0 ? <span className="run-review__counts">{counts.join(' · ')}</span> : null}
+          {run.changes?.status === 'available' && run.changes.fileCount > 0 ? <span className="run-review__diff"><b className="add">+{run.changes.additions.toLocaleString('en-US')}</b><b className="del">−{run.changes.deletions.toLocaleString('en-US')}</b></span> : null}
         </summary>
         <div className="run-review__group" role="group" aria-labelledby={ids.recorded}>
           <p className="run-review__label" id={ids.recorded}>Recorded by Mingle</p>
@@ -114,7 +118,7 @@ export function RunReview({ block }: { block: RunBlock }) {
           {!loading && !showChanges && run.toolCount === 0 && !failure && run.status !== 'interrupted' ? <p className="run-review__line">{run.changes ? 'No file changes recorded.' : 'No file capture for this turn.'}</p> : null}
         </div>
         {hasDetails ? <details className="run-review__evidence" onToggle={toggleEvidence}>
-          <summary className="run-review__summary run-review__evidence-summary">Review details</summary>
+          <summary className="run-review__evidence-summary"><ChevronRight className="run-review__chevron" size={14} aria-hidden="true" />Review details</summary>
           <div className="run-review__group">
             {loading ? <p className="run-review__line" role="status">Loading details…</p> : null}
             {state.phase === 'error' ? <p className="run-review__line is-bad" role="alert">Could not load details. {state.message} <button type="button" className="run-review__retry" onClick={retry}>Try again</button></p> : null}
