@@ -23,7 +23,7 @@ export function SubagentRail({
   onOpen: (subagentId: string) => void;
   onOpenDelegated?: (subagent: DelegatedSubagent) => void;
   onCancel?: (subagent: DelegatedSubagent) => void;
-  /** The person's own expand or collapse for this session; null while they have not chosen. */
+  /** Expanded state from the session pane: true after a new summon or the person expanding it, false or null otherwise (collapsed). */
   userChoice?: boolean | null;
   onUserChoice?: (expanded: boolean) => void;
   openHistory?: ReadonlySet<SubagentHistorySection>;
@@ -52,8 +52,8 @@ export function SubagentRail({
   const liveTotal = liveNative.length + liveDelegated.length;
   const docked = width >= DOCKED_MIN_WIDTH;
   const inFlow = width > 0 && width < IN_FLOW_BELOW_WIDTH;
-  // Only live work opens the panel by itself, and only where it fits in the gutter. Finished history never opens it.
-  const expanded = total > 0 && (userChoice ?? (liveTotal > 0 && docked));
+  // Collapsed unless the parent says otherwise: the parent expands it when a subagent is newly summoned, or on the person's own choice.
+  const expanded = total > 0 && userChoice === true;
   const setExpanded = (next: boolean) => onUserChoice?.(next);
 
   useEffect(() => {
