@@ -39,7 +39,8 @@ try {
   });
   await page.route('**/api/sessions/example-session/queue/example-queued/send-now', async (route) => { sendNowCount++; await route.fulfill({ status: 202, json: { accepted: true } }); });
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/scripts/conversation-navigation-browser-fixture.html`);
-  await page.getByRole('button', { name: 'Find & bookmarks' }).waitFor({ timeout: 10_000 }).catch(async () => { throw new Error(`Navigation fixture did not mount. Errors: ${errors.join(' | ')} Body: ${(await page.locator('body').innerText()).slice(0, 1000)}`); });
+  const findTrigger = page.getByRole('button', { name: 'Find & bookmarks' });
+  await findTrigger.waitFor({ timeout: 10_000 }).catch(async () => { throw new Error(`Navigation fixture did not mount. Errors: ${errors.join(' | ')} Body: ${(await page.locator('body').innerText()).slice(0, 1000)}`); });
   const chronologicalCards = await page.locator('.chat__inner [data-message-id], .chat__inner [data-question-id], .chat__inner [data-run-review-id]').evaluateAll(
     nodes => nodes.map(node => node.dataset.messageId ?? node.dataset.questionId ?? node.dataset.runReviewId),
   );
@@ -72,8 +73,13 @@ try {
   assert.equal(sendNowCount, 0, 'no interrupt request happens until an explicit click');
   await page.getByRole('button', { name: 'Interrupt and send' }).click();
   assert.equal(sendNowCount, 1, 'send-now request only follows the explicit interrupt action');
+  assert.equal(await findTrigger.innerText(), '', 'Find is an icon-only trigger with an accessible name');
+  assert.equal(await findTrigger.evaluate((el) => el.querySelector('svg') !== null && el.getAttribute('title') === 'Find & bookmarks (Ctrl+F)'), true, 'the trigger keeps its icon and Ctrl+F tooltip');
   await page.getByRole('button', { name: 'Find & bookmarks' }).click();
   assert.equal(await page.locator('.conversation-nav__panel').evaluate((el) => getComputedStyle(el).animationName), 'none', 'the panel entrance respects reduced motion');
+  const desktopPanel = await page.locator('.conversation-nav__panel').boundingBox();
+  const desktopTrigger = await findTrigger.boundingBox();
+  assert.ok(desktopPanel.width <= 361 && Math.abs(desktopPanel.x + desktopPanel.width - (desktopTrigger.x + desktopTrigger.width)) <= 2, 'the popover is 360px wide and right-aligned to its trigger');
   const search = page.getByRole('searchbox', { name: 'Search loaded messages' });
   assert.match(await page.locator('.conversation-nav__scope').first().innerText(), /Search loaded messages only/);
   await search.fill('duplicate phrase');
@@ -121,7 +127,16 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = page.locator('.conversation-nav__panel');
-  const panelBox = await panel.boundingBox(); assert.ok(panelBox.width <= 366 && panelBox.x >= 0, `search remains within a 390px viewport (${JSON.stringify({ ...panelBox, cssWidth: await panel.evaluate((el) => getComputedStyle(el).width), viewport: await page.evaluate(() => innerWidth) })})`);
+  const { panelBox, rowBox } = await panel.evaluate(async (el) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      panelBox: el.getBoundingClientRect().toJSON(),
+      rowBox: el.closest('.conversation-nav-row').getBoundingClientRect().toJSON(),
+    };
+  });
+  assert.equal(panelBox.left, rowBox.left + 8, 'the phone layout insets the panel from the left edge');
+  assert.equal(panelBox.right, rowBox.right - 8, 'the phone layout insets the panel from the right edge');
+  assert.ok(panelBox.top >= rowBox.bottom && panelBox.bottom <= 844, 'the search panel stays below its trigger and inside the phone viewport');
   await search.focus();
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button', { name: 'Find & bookmarks' }).evaluate((el) => document.activeElement === el), true, 'Escape closes and returns focus to the trigger');
@@ -130,5 +145,5 @@ try {
   await page.getByRole('button', { name: 'Toggle example run' }).click();
   await search.waitFor({ state: 'detached' });
   assert.deepEqual(errors, [], 'no page errors');
-  console.log(JSON.stringify({ status: 'passed', checks: 16, viewportWidths: [900, 390], data: 'explicit Example fixture' }, null, 2));
+  console.log(JSON.stringify({ status: 'passed', checks: 19, viewportWidths: [900, 390], data: 'explicit Example fixture' }, null, 2));
 } finally { await browser?.close(); await server?.close(); }
