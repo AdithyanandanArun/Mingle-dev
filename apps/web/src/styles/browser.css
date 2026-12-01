@@ -104,7 +104,7 @@
 .browser-agent-pointer { position: absolute; z-index: 2; width: 18px; height: 18px; transform: translate(-2px, -2px); pointer-events: none; color: #fff; filter: drop-shadow(0 1px 3px #0009); }
 .browser-agent-pointer__dot { position: absolute; inset: 3px; border: 2px solid currentColor; border-radius: 2px 7px 7px 7px; background: #4285f4; }
 .browser-agent-pointer__ring { position: absolute; inset: -7px; border: 1px solid #8db7ff; border-radius: 50%; background: #4285f433; animation: browser-agent-pulse 1.1s ease-out infinite; }
-.browser-agent-pointer__label { position: absolute; top: 17px; left: 12px; padding: 2px 5px; border-radius: 4px; background: #202938e8; color: #fff; font-size: 10px; line-height: 1.3; white-space: nowrap; }
+.browser-agent-pointer__label { position: absolute; top: 17px; left: 12px; padding: 2px 5px; border-radius: 4px; background: #202938e8; color: #fff; font-size: max(10px, calc(10px * var(--font-scale))); line-height: 1.3; white-space: nowrap; }
 .browser-agent-pointer.is-click .browser-agent-pointer__ring { animation: browser-agent-ripple .55s ease-out 2; }
 @keyframes browser-agent-pulse { from { transform: scale(.75); opacity: .85; } to { transform: scale(1.35); opacity: 0; } }
 @keyframes browser-agent-ripple { from { transform: scale(.35); opacity: .95; } to { transform: scale(1.6); opacity: 0; } }
@@ -121,17 +121,17 @@
 .browser-notices--pad { padding: 0 12px 8px 28px; }
 
 .browser-connect { display: grid; align-content: start; gap: 14px; padding: 18px 16px 28px; }
-.browser-connect__head h2 { color: var(--fg-0); font-size: 15px; font-weight: 550; letter-spacing: -.015em; }
+.browser-connect__head h2 { color: var(--fg-0); font-size: calc(15px * var(--font-scale)); font-weight: 550; letter-spacing: -.015em; }
 .browser-connect__head p { margin-top: 5px; color: var(--fg-2); font-size: var(--text-sm); line-height: 1.55; }
 .browser-connect__head .browser-connect__note { color: var(--warn); font-size: var(--text-xs); }
 .browser-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-surface); }
 .browser-card > header { display: flex; align-items: center; gap: 8px; color: var(--fg-1); }
-.browser-card h3 { color: var(--fg-0); font-size: 13px; font-weight: 550; }
+.browser-card h3 { color: var(--fg-0); font-size: calc(13px * var(--font-scale)); font-weight: 550; }
 .browser-card p { color: var(--fg-2); font-size: var(--text-xs); line-height: 1.6; }
 .browser-card .browser-card__consent { color: var(--fg-1); }
-.browser-card__path { color: var(--fg-2); font-size: 11px; overflow-wrap: anywhere; }
+.browser-card__path { color: var(--fg-2); font-size: max(11px, calc(11px * var(--font-scale))); overflow-wrap: anywhere; }
 .browser-card__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.browser-card__hint { color: var(--fg-3); font-size: 11px; }
+.browser-card__hint { color: var(--fg-3); font-size: max(11px, calc(11px * var(--font-scale))); }
 
 .browser-sources { display: grid; gap: 10px; }
 .browser-sources__row { display: flex; align-items: center; gap: 8px; }
@@ -143,18 +143,18 @@
 .browser-advanced label { display: block; margin: 10px 0 6px; color: var(--fg-1); }
 .browser-advanced p, .browser-help p { margin-top: 8px; line-height: 1.6; }
 .browser-help ol { margin: 8px 0 0; padding-left: 18px; line-height: 1.7; }
-.browser-help code, .browser-advanced code { color: var(--fg-1); font-size: 11px; }
+.browser-help code, .browser-advanced code { color: var(--fg-1); font-size: max(11px, calc(11px * var(--font-scale))); }
 .browser-help a { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; color: var(--fg-1); text-decoration: underline; text-underline-offset: 2px; }
 .browser-help a:hover { color: var(--fg-0); }
 
 .browser-setting-status { min-height: 0; }
-.browser-setting-status strong { color: var(--fg-0); font-size: 13px; font-weight: 500; }
+.browser-setting-status strong { color: var(--fg-0); font-size: calc(13px * var(--font-scale)); font-weight: 500; }
 .browser-setting-status p { overflow-wrap: anywhere; }
 .browser-settings-existing { display: grid; gap: 14px; max-width: 520px; padding: 18px 0 4px; }
 .settings-percent { display: flex; align-items: center; gap: 8px; }
 .settings-percent input { width: 84px; }
-.settings-percent > span { color: var(--fg-2); font-size: 13px; }
-.settings-percent__error { margin-top: 8px; color: var(--err); font-size: 12px; }
+.settings-percent > span { color: var(--fg-2); font-size: calc(13px * var(--font-scale)); }
+.settings-percent__error { margin-top: 8px; color: var(--err); font-size: calc(12px * var(--font-scale)); }
 
 .browser-restore { position: fixed; right: 12px; top: 58px; z-index: 85; display: inline-flex; gap: 6px; align-items: center; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-panel); color: var(--fg-0); box-shadow: var(--shadow-pop); cursor: pointer; }
 .browser-restore:focus-visible { outline: 2px solid var(--blue-line); outline-offset: 2px; }

@@ -1,36 +1,36 @@
 .chat--projectonly > .empty { flex: 1; }
 
 /* Project scan strip and summaries */
-.ctxstrip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 24px 12px; padding: 6px 4px 6px 10px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--fg-2); font-size: 12px; }
+.ctxstrip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 24px 12px; padding: 6px 4px 6px 10px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--fg-2); font-size: calc(12px * var(--font-scale)); }
 .ctxstrip__main { flex: 1 1 280px; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .ctxstrip__main > span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ctxstrip__err { color: var(--err); }
-.ctxstrip__warn { margin: 0 24px 10px; padding: 7px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--fg-0); font-size: 12px; }
-.ctxstrip__notes { font-size: 11.5px; }
+.ctxstrip__warn { margin: 0 24px 10px; padding: 7px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--fg-0); font-size: calc(12px * var(--font-scale)); }
+.ctxstrip__notes { font-size: max(11.5px, calc(11.5px * var(--font-scale))); }
 .ctxstrip__notes summary { cursor: pointer; color: var(--fg-2); }
 .ctxstrip__notes ul { margin: 6px 0 0; padding-left: 18px; }
 .viewbar__error .ctxstrip__warn { margin: 0; }
-.ctxcard__facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 10px 0 0; font-size: 12.5px; }
+.ctxcard__facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 10px 0 0; font-size: calc(12.5px * var(--font-scale)); }
 .ctxcard__facts dt { color: var(--fg-2); }
 .ctxcard__facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--fg-0); }
-.ctxcard__facts code, .ctxcard__commits code { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg-1); }
-.ctxcard__commits { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; }
+.ctxcard__facts code, .ctxcard__commits code { font-family: var(--font-mono); font-size: max(11.5px, calc(11.5px * var(--font-scale))); color: var(--fg-1); }
+.ctxcard__commits { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: calc(12px * var(--font-scale)); }
 .ctxcard__commits li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; }
 .ctxcard__commits span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); }
-.ctxcard__commits time { color: var(--fg-3); font-size: 11px; }
+.ctxcard__commits time { color: var(--fg-3); font-size: max(11px, calc(11px * var(--font-scale))); }
 
 /* Task provenance */
 .tcard__source { display: flex; flex-wrap: wrap; gap: 4px; }
-.tcard__parent { display: block; color: var(--fg-3); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tcard__parent { display: block; color: var(--fg-3); font-size: max(11px, calc(11px * var(--font-scale))); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--bg-surface); }
 .source__head { display: grid; gap: 2px; }
-.source__head strong { font-size: 12.5px; }
-.source__head span { color: var(--fg-2); font-size: 12px; }
-.source__warn { margin: 0; padding: 7px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--fg-0); font-size: 12px; }
-.source__facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 12px; }
+.source__head strong { font-size: calc(12.5px * var(--font-scale)); }
+.source__head span { color: var(--fg-2); font-size: calc(12px * var(--font-scale)); }
+.source__warn { margin: 0; padding: 7px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--fg-0); font-size: calc(12px * var(--font-scale)); }
+.source__facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: calc(12px * var(--font-scale)); }
 .source__facts dt { color: var(--fg-2); }
 .source__facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--fg-0); }
-.source__facts code { font-family: var(--font-mono); font-size: 11px; color: var(--fg-1); }
+.source__facts code { font-family: var(--font-mono); font-size: max(11px, calc(11px * var(--font-scale))); color: var(--fg-1); }
 .source__link { display: inline-flex; align-items: center; gap: 5px; text-align: left; overflow-wrap: anywhere; }
 .source__link:disabled { color: var(--fg-3); text-decoration: none; cursor: not-allowed; }
 @media (max-width: 899px) { .ctxstrip { margin-inline: 16px; } }
@@ -53,7 +53,7 @@
 .actrepo { margin: 0 0 8px; }
 .actrepo .ctxstrip { margin-bottom: 8px; }
 .actrepo__body { display: grid; gap: 6px; margin: 0 24px 10px; padding: 0 10px; }
-.actrepo__body code { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg-1); }
+.actrepo__body code { font-family: var(--font-mono); font-size: max(11.5px, calc(11.5px * var(--font-scale))); color: var(--fg-1); }
 .activity__note { margin: 0 24px 8px; }
 .activity__search { width: min(240px, 24vw); min-width: 150px; }
 .activity__count { display: flex; align-items: center; gap: 10px; margin: 0 24px 8px; min-height: 18px; }
@@ -61,9 +61,9 @@
 .activity__clear:hover { text-decoration: underline; }
 .evt__detail { min-width: 0; overflow-wrap: anywhere; }
 .evt__payload { max-height: 320px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--bg-surface); white-space: pre-wrap; overflow-wrap: anywhere; }
-.evt__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 12px; }
+.evt__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: calc(12px * var(--font-scale)); }
 .evt__facts dt { color: var(--fg-2); }
 .evt__facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.evt__facts code { font-family: var(--font-mono); font-size: 11px; }
+.evt__facts code { font-family: var(--font-mono); font-size: max(11px, calc(11px * var(--font-scale))); }
 @media (max-width: 899px) { .actrepo__body, .activity__note, .activity__count { margin-inline: 16px; } }
 @media (max-width: 899px) { .activity__search { width: 100%; } }

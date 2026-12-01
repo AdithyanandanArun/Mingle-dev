@@ -71,13 +71,13 @@
 .team-card--offline, .team-card--quota-exhausted { filter: saturate(.55); }
 .team-card__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
 .team-card__identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.team-card__avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-raised); color: var(--fg-1); font-size: 10px; font-weight: 650; }
+.team-card__avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-raised); color: var(--fg-1); font-size: max(10px, calc(10px * var(--font-scale))); font-weight: 650; }
 .team-card__who { min-width: 0; display: grid; gap: 2px; }
 .team-card__who strong { color: var(--fg-0); font-size: var(--text-sm); font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-card__who > span { color: var(--fg-3); font-size: var(--text-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-card__badges { display: flex; align-items: center; gap: 6px; flex: none; }
 .team-card__crown { color: var(--warn); }
-.team-rank { min-width: 24px; padding: 3px 5px; border: 1px solid var(--blue-line); border-radius: 6px; background: var(--blue-soft); color: var(--info); font: 600 10px var(--font-mono); text-align: center; }
+.team-rank { min-width: 24px; padding: 3px 5px; border: 1px solid var(--blue-line); border-radius: 6px; background: var(--blue-soft); color: var(--info); font: 600 max(10px, calc(10px * var(--font-scale))) var(--font-mono); text-align: center; }
 .team-card__menu-button { display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-3); cursor: pointer; }
 .team-card__menu-button:hover, .team-card__menu-button[aria-expanded='true'] { border-color: var(--line); background: var(--bg-hover); color: var(--fg-0); }
 .team-card__provider { min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--fg-2); font-size: var(--text-xs); }
@@ -100,7 +100,7 @@
 .team-state--offline, .team-state--paused { color: var(--fg-3); }
 .team-card__role { color: var(--fg-3); font-size: var(--text-2xs); }
 .team-card__task { margin: 0; overflow: hidden; color: var(--fg-2); font-size: var(--text-2xs); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-.team-consent { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 5px; border-radius: 5px; background: var(--warn-soft); color: var(--warn); font-size: 9px; line-height: 1.25; }
+.team-consent { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 5px; border-radius: 5px; background: var(--warn-soft); color: var(--warn); font-size: max(9px, calc(9px * var(--font-scale))); line-height: 1.25; }
 .team-consent--revoked { background: var(--err-soft); color: var(--err); }
 .team-card__menu { position: absolute; z-index: 30; top: 34px; right: 8px; width: 205px; max-height: 270px; overflow: auto; display: grid; gap: 2px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--bg-raised); box-shadow: var(--shadow-pop); }
 .team-card__menu button { min-height: 29px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 6px; padding: 0 7px; background: transparent; color: var(--fg-1); font-size: var(--text-xs); text-align: left; cursor: pointer; }
