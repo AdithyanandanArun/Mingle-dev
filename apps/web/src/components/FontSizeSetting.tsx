@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { useMingle } from '../store/store';
-import { api, errorMessage } from '../lib/api';
+import { api } from '../lib/api';
 import { SettingRow } from './SettingRow';
 import { InlineError } from './ui';
 import './FontSizeSetting.css';
@@ -44,16 +44,22 @@ export function FontSizeSetting({ htmlFor }: { htmlFor: string }) {
           await api.updateSettings({ fontSize: target });
           confirmed.current = target;
           setError(null);
-        } catch (cause) {
+        } catch {
           desired.current = confirmed.current;
           setStoreSize(confirmed.current);
-          setError(`Could not save text size: ${errorMessage(cause)}. Reverted to ${confirmed.current} px.`);
+          setError(`Could not save text size. Reverted to ${confirmed.current} px.`);
           break;
         }
       }
     } finally {
       running.current = false;
     }
+  };
+
+  // Read the store rather than the rendered size so back-to-back clicks in one frame each count.
+  const step = (delta: number) => {
+    const next = clampSize((useMingle.getState().boot?.settings.fontSize ?? DEFAULT_FONT_SIZE) + delta);
+    if (next !== (useMingle.getState().boot?.settings.fontSize ?? DEFAULT_FONT_SIZE)) request(next);
   };
 
   const request = (value: number) => {
@@ -74,11 +80,11 @@ export function FontSizeSetting({ htmlFor }: { htmlFor: string }) {
     <SettingRow title="Font size" description="Text size across the workspace. Changes apply right away." htmlFor={htmlFor}>
       <div className="font-size-setting">
         <div className="font-size-setting__stepper" role="group" aria-label="Font size">
-          <button ref={decreaseRef} type="button" className="font-size-setting__step" aria-label="Decrease font size" aria-disabled={size <= MIN_FONT_SIZE || undefined} onClick={() => { if (size > MIN_FONT_SIZE) request(size - 1); }}>
+          <button ref={decreaseRef} type="button" className="font-size-setting__step" aria-label="Decrease font size" aria-disabled={size <= MIN_FONT_SIZE || undefined} onClick={() => step(-1)}>
             <Minus size={13} aria-hidden="true" />
           </button>
           <output id={htmlFor} className="font-size-setting__value" aria-live="polite">{size} px</output>
-          <button type="button" className="font-size-setting__step" aria-label="Increase font size" aria-disabled={size >= MAX_FONT_SIZE || undefined} onClick={() => { if (size < MAX_FONT_SIZE) request(size + 1); }}>
+          <button type="button" className="font-size-setting__step" aria-label="Increase font size" aria-disabled={size >= MAX_FONT_SIZE || undefined} onClick={() => step(1)}>
             <Plus size={13} aria-hidden="true" />
           </button>
         </div>
