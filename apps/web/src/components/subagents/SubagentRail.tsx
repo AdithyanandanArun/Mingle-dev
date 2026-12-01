@@ -133,9 +133,9 @@ export function SubagentRail({
         {liveTotal ? <ul className="single-subagents__rows" aria-label="Live subagents">{renderRows(liveNative, liveDelegated)}</ul> : null}
         {history.map((section) => {
           const count = section.native.length + section.delegated.length;
-          return count ? <details key={section.id} className="single-subagents__history" open={openHistory?.has(section.id) ?? false}
-            onToggle={(event) => onHistoryToggle(section.id, event.currentTarget.open)}>
-            <summary>{section.label}{' '}<span>{count}</span></summary>
+          const open = openHistory?.has(section.id) ?? false;
+          return count ? <details key={section.id} className="single-subagents__history" open={open}>
+            <summary onClick={(event) => { event.preventDefault(); onHistoryToggle(section.id, !open); }}>{section.label}{' '}<span>{count}</span></summary>
             <ul className="single-subagents__rows" aria-label={`${section.label} subagents`}>{renderRows(section.native, section.delegated)}</ul>
           </details> : null;
         })}

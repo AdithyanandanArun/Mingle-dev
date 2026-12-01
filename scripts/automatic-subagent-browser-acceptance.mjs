@@ -297,6 +297,10 @@ async function main() {
     await page.screenshot({ path: path.join(outputDir, 'automatic-child-result.png') });
     await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
     assert.equal(await page.locator('.composer textarea').inputValue(), 'Keep my draft');
+    await expandRail();
+    assert.equal(await isHistoryOpen('Finished'), true, 'returning to the parent preserves the opened history section');
+    await historySection('Finished').locator('summary').click();
+    await waitFor(async () => !await isHistoryOpen('Finished'), 'Finished history closed');
   });
   await test('model-callable Mingle delegation appears in the conversation toolbar independently of progress', async () => {
     fixture = null; await refresh();
@@ -458,8 +462,23 @@ async function main() {
   });
   await test('narrow view remains bounded and there are no manual launch requests', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const rect = await rail.boundingBox();
-    assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= 391);
+    await expandRail();
+    const panel = rail.locator('.single-subagents__panel');
+    await panel.waitFor();
+    const rect = await panel.evaluate((node) => node.getBoundingClientRect().toJSON());
+    assert.ok(rect.left >= 0 && rect.right <= 390, 'the expanded panel stays inside the phone viewport');
+    const find = page.locator('.header').getByRole('button', { name: 'Find & bookmarks' });
+    await find.click();
+    await panel.waitFor({ state: 'hidden' });
+    const search = page.getByRole('searchbox', { name: 'Search loaded messages' });
+    await search.waitFor();
+    const nav = await page.locator('.header').evaluate((header) => ({
+      bottom: header.getBoundingClientRect().bottom,
+      panel: header.querySelector('.conversation-nav__panel').getBoundingClientRect().toJSON(),
+    }));
+    assert.ok(nav.panel.left >= 8 && nav.panel.right <= 382 && nav.panel.top >= nav.bottom, 'header Find opens below the header and inside the phone viewport');
+    await search.press('Escape');
+    assert.equal(await find.evaluate((node) => node === document.activeElement), true, 'Escape restores focus to the header Find control');
     assert.equal(manualRequests, 0);
     assert.equal(await page.getByRole('button', { name: 'Start a subagent', exact: true }).count(), 0);
     await page.screenshot({ path: path.join(outputDir, 'automatic-subagents-390.png') });
