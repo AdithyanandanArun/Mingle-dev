@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowUp, Check, ChevronDown, ExternalLink, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ExternalLink, Folder, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Loader2, Plus, RefreshCw } from 'lucide-react';
 import type { Project, RepositoryState, Session } from '@mingle/contracts';
 import { api, errorMessage } from '../../lib/api';
 import { copyText } from '../../lib/clipboard';
@@ -116,6 +116,7 @@ export function GitBar({ project, session }: { project: Project; session: Sessio
   const { repo, repoError, repoLoading, github, githubError, githubLoading } = view.entry;
   const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [githubForm, setGithubForm] = useState(false);
+  const githubFormId = useId();
   const [githubName, setGithubName] = useState(() => (project.path.split(/[\\/]/).filter(Boolean).at(-1) ?? project.name).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 100));
   const [githubVisibility, setGithubVisibility] = useState<'private' | 'public'>('private');
   const [setupBusy, setSetupBusy] = useState(false);
@@ -130,7 +131,8 @@ export function GitBar({ project, session }: { project: Project; session: Sessio
   const { value: activeDialog, present: dialogPresent, closing: dialogClosing, key: dialogKey } = useRetainedPresence(dialog, 160);
   const [copied, setCopied] = useState(false);
 
-  const where = session ? (session.isolated ? 'Isolated worktree' : 'Local checkout') : 'Project folder';
+  const needsSetup = repo?.isRepo === false;
+  const where = needsSetup ? 'Local folder' : session ? (session.isolated ? 'Isolated worktree' : 'Local checkout') : 'Project folder';
   const folder = repo?.root ?? session?.worktreePath ?? project.path;
   const copyFolder = async () => {
     try {
@@ -184,10 +186,14 @@ export function GitBar({ project, session }: { project: Project; session: Sessio
 
   const whereButton = (
     <button type="button" className="gitbar__where" onClick={() => void copyFolder()} title={`${folder}\nClick to copy the folder path`} aria-label={`${where}: ${folder}. Copy folder path`}>
-      <FolderGit2 size={13} aria-hidden="true" />
+      {needsSetup ? <Folder size={13} aria-hidden="true" /> : <FolderGit2 size={13} aria-hidden="true" />}
       <span>{copied ? 'Path copied' : where}</span>
     </button>
   );
+  const location = <>
+    {whereButton}
+    {project.isExample ? <span className="gitbar__example" title="This folder belongs to the example workspace">Example</span> : null}
+  </>;
 
   let body;
   if (!repo) {
@@ -199,15 +205,20 @@ export function GitBar({ project, session }: { project: Project; session: Sessio
     ) : (
       <span className="gitbar__state" role="status"><Loader2 size={12} className="spin" aria-hidden="true" /> {repoLoading ? 'Reading repository…' : 'Waiting for repository status…'}</span>
     );
-  } else if (!repo.isRepo) {
+  } else if (needsSetup) {
     body = (
-      <div className="gitbar__setup" aria-label="Set up Git">
-        <div className="gitbar__setup-copy"><strong>This folder isn't a Git repository.</strong><span>Sessions work directly in the folder.</span></div>
-        <div className="gitbar__setup-actions">
-          <button type="button" className="gitbar__setup-button" disabled={setupBusy} onClick={() => void setupGit()}>Set up Git</button>
-          <button type="button" className="gitbar__setup-button gitbar__setup-button--primary" disabled={setupBusy} onClick={() => { setGithubForm((open) => !open); setSetupError(null); setSetupMessage(null); }}>Set up Git and create a GitHub repo</button>
+      <div className="gitbar__setup">
+        <div className="gitbar__setup-row">
+          <div className="gitbar__setup-location">
+            {location}
+            <span>No Git repository</span>
+          </div>
+          <div className="gitbar__setup-actions">
+            <button type="button" className="gitbar__setup-button" disabled={setupBusy} onClick={() => void setupGit()}>Set up Git</button>
+            <button type="button" className="gitbar__setup-button" disabled={setupBusy} aria-expanded={githubForm} aria-controls={githubForm ? githubFormId : undefined} onClick={() => { setGithubForm((open) => !open); setSetupError(null); setSetupMessage(null); }}>Create GitHub repo…</button>
+          </div>
         </div>
-        {githubForm ? <form className="gitbar__setup-form" onSubmit={(event) => { event.preventDefault(); void setupGit(true); }}>
+        {githubForm ? <form id={githubFormId} className="gitbar__setup-form" onSubmit={(event) => { event.preventDefault(); void setupGit(true); }}>
           <label>Repository name<input required maxLength={100} pattern="[A-Za-z0-9._-]{1,100}" value={githubName} onChange={(event) => setGithubName(event.target.value)} /></label>
           <fieldset><legend>Visibility</legend><label><input type="radio" name="github-visibility" value="private" checked={githubVisibility === 'private'} onChange={() => setGithubVisibility('private')} /> Private</label><label><input type="radio" name="github-visibility" value="public" checked={githubVisibility === 'public'} onChange={() => setGithubVisibility('public')} /> Public</label></fieldset>
           <button type="submit" className="gitbar__setup-button gitbar__setup-button--primary" disabled={setupBusy || !githubName.trim()}>{setupBusy ? <><Loader2 size={13} className="spin" aria-hidden="true" /> Creating…</> : 'Create'}</button>
@@ -215,7 +226,6 @@ export function GitBar({ project, session }: { project: Project; session: Sessio
         </form> : null}
         {setupBusy ? <p className="gitbar__setup-result" role="status" aria-live="polite">Initializing Git…</p> : null}
         {setupError ? <p className="gitbar__setup-error" role="alert" aria-live="assertive">{setupError}</p> : null}
-        {setupMessage ? <p className="gitbar__setup-result" role="status" aria-live="polite">{setupMessage.text}{setupMessage.url ? <> <button type="button" className="link-btn" onClick={() => openExternal(setupMessage.url!)}>Open repository</button></> : null}</p> : null}
       </div>
     );
   } else {
@@ -270,10 +280,9 @@ export function GitBar({ project, session }: { project: Project; session: Sessio
   const dialogProps = common ?? retainedCommon.current;
   return (
     <div className="gitbar" role="group" aria-label="Repository controls">
-      {whereButton}
-      {project.isExample ? <span className="gitbar__example" title="This folder belongs to the example workspace">Example</span> : null}
-      <span className="gitbar__spacer" />
+      {!needsSetup ? <>{location}<span className="gitbar__spacer" /></> : null}
       {body}
+      {setupMessage ? <p className="gitbar__setup-result" role="status">{setupMessage.text}{setupMessage.url ? <> <button type="button" className="link-btn" onClick={() => openExternal(setupMessage.url!)}>Open repository</button></> : null}</p> : null}
       <DialogMotionContext.Provider key={dialogKey} value={dialogClosing}>
         {dialogPresent && dialogProps && activeDialog === 'commit' ? <CommitDialog {...dialogProps} /> : null}
         {dialogPresent && dialogProps && activeDialog === 'push' ? <PushDialog {...dialogProps} /> : null}
