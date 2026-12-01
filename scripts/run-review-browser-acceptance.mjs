@@ -162,6 +162,29 @@ try {
     assert.equal(await group('run-latest', 'Reported by the agent').locator('text=/goal complete/i').count(), 0);
   });
 
+  await test('expanded and collapsed reviews stay centered above the composer in a scrolling transcript', async () => {
+    await fresh();
+    for (const width of [1100, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const geometry = await page.evaluate(() => {
+        const scroller = document.querySelector('.chat__history > .chat__scroll');
+        const center = (element) => {
+          const { left, width } = element.getBoundingClientRect();
+          return left + width / 2;
+        };
+        return {
+          scrolls: scroller.scrollHeight > scroller.clientHeight,
+          composer: center(document.querySelector('.composer-surface')),
+          reviews: [...scroller.querySelectorAll('.run-review')].map(center),
+        };
+      });
+      assert.ok(geometry.scrolls, 'fixture needs a vertical scrollbar');
+      for (const midpoint of geometry.reviews) {
+        assert.ok(Math.abs(midpoint - geometry.composer) <= 1, `review center ${midpoint} should match composer center ${geometry.composer} at ${width}px`);
+      }
+    }
+  });
+
   await test('the header is a 48px row with a real chevron, a status icon and diff totals; text is 12px or larger and targets are 44px on touch', async () => {
     await fresh();
     await settle();

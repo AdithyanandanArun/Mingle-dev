@@ -9,6 +9,9 @@
   gap: 30px;
 }
 
+/* Keep the transcript centered on the composer with classic vertical scrollbars. */
+.chat__history > .chat__scroll { scrollbar-gutter: stable both-edges; }
+
 /*
  * Long single-session transcripts defer layout and paint of rows far outside the viewport (content-visibility:auto).
  * Rows stay in the DOM, so React still mounts them, and text search, selection, copy, focus and screen readers see
