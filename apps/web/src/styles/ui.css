@@ -45,6 +45,11 @@
 .pmark--claude { color: var(--claude); }
 .pmark--antigravity { color: var(--fg-1); }
 .pmark--opencode { color: var(--fg-1); }
+/* Official mark files are unmodified. Only OpenCode has separate light and dark ink files; the theme chooses one. */
+.provider-logo { display: block; width: 100%; height: 100%; object-fit: contain; overflow: visible; }
+.provider-logo--for-light { display: none; }
+:root[data-theme='light'] .provider-logo--for-light { display: block; }
+:root[data-theme='light'] .provider-logo--for-dark { display: none; }
 
 .sdot { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--fg-2); }
 .sdot i { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); flex: none; }

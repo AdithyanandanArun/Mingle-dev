@@ -8,8 +8,7 @@ import type { Provider, SessionStatus } from '@mingle/contracts';
 import { cx } from '../lib/format';
 import { usePresence } from '../lib/motion';
 import { PROVIDER_NAMES } from '../lib/providers';
-import { AntigravityMark } from './AntigravityMark';
-import { OpenCodeMark } from './OpenCodeMark';
+import { ProviderLogo } from './ProviderMarks';
 
 /* ——— Brand ——— */
 export function MingleGlyph({ size = 18 }: { size?: number }) {
@@ -30,19 +29,7 @@ export const PROVIDER_NAME: Record<Provider, string> = PROVIDER_NAMES;
 export function ProviderMark({ provider, size = 16 }: { provider: Provider; size?: number }) {
   return (
     <span className={cx('pmark', `pmark--${provider}`)} style={{ width: size, height: size }} role="img" aria-label={PROVIDER_NAME[provider]} title={PROVIDER_NAME[provider]}>
-      {provider === 'codex' ? (
-        <svg viewBox="0 0 16 16" width={size * 0.66} height={size * 0.66} fill="none" aria-hidden="true">
-          <path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      ) : provider === 'claude' ? (
-        <svg viewBox="0 0 16 16" width={size * 0.7} height={size * 0.7} fill="none" aria-hidden="true">
-          <path d="M8 2v12M2.8 5l10.4 6M13.2 5 2.8 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      ) : provider === 'opencode' ? (
-        <OpenCodeMark size={size * 0.76} />
-      ) : (
-        <AntigravityMark size={size * 0.76} />
-      )}
+      <ProviderLogo provider={provider} size={size * 0.8} />
     </span>
   );
 }
