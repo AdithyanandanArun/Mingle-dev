@@ -9,6 +9,8 @@ import { Button, EmptyState, IconButton, InlineError, MOD, Spinner, isMac } from
 export default function EditorPane({ tabKey }: { tabKey: string }) {
   const tab = useEditor((s) => s.tabs.find((t) => t.key === tabKey));
   const theme = useMingle((s) => s.boot?.settings.theme ?? 'dark');
+  const fontSize = useMingle((s) => s.boot?.settings.fontSize ?? 14);
+  const editorScale = fontSize / 14;
   const sessionName = useMingle((s) => (tab?.sessionId ? s.boot?.sessions.find((x) => x.id === tab.sessionId)?.name : undefined));
 
   useEffect(() => {
@@ -49,7 +51,7 @@ export default function EditorPane({ tabKey }: { tabKey: string }) {
             onChange={(v) => useEditor.getState().edit(tab.key, v ?? '')}
             loading={<div className="editor__state"><Spinner label="Starting editor" /></div>}
             options={{
-              minimap: { enabled: false }, fontFamily: 'JetBrains Mono, ui-monospace, SF Mono, Menlo, Consolas, monospace', fontSize: 13, lineHeight: 21,
+              minimap: { enabled: false }, fontFamily: 'JetBrains Mono, ui-monospace, SF Mono, Menlo, Consolas, monospace', fontSize: Math.round(13 * editorScale), lineHeight: Math.round(21 * editorScale),
               padding: { top: 14, bottom: 14 }, scrollBeyondLastLine: false, smoothScrolling: true, automaticLayout: true, renderLineHighlight: 'line',
               tabSize: 2, bracketPairColorization: { enabled: true }, fontLigatures: true, overviewRulerBorder: false, wordWrap: tab.language === 'markdown' || tab.language === 'plaintext' ? 'on' : 'off',
             }}
