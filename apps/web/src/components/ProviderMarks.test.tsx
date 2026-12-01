@@ -28,10 +28,13 @@ describe('ProviderLogo', () => {
     expect(dark).toContain('#EEEEEE');
   });
 
-  it('uses the Codex app mark', () => {
+  it('uses the official OpenAI blossom in black on light surfaces and white on dark surfaces', () => {
     const html = render('codex');
-    expect(html).toContain('<img');
-    expect(html).toContain('codex-app-mark.png');
+    const [light, dark] = html.split('provider-logo--for-dark');
+    expect(html).toContain('provider-logo--for-light');
+    // Inlined SVG attributes may be quoted with ' or &#x27; after static markup escaping.
+    expect(light).toMatch(/fill=(?:"|'|&#x27;|&quot;)black/);
+    expect(dark).toMatch(/fill=(?:"|'|&#x27;|&quot;)white/);
     expect(html).toContain('alt=""');
   });
 });
