@@ -21,7 +21,7 @@
 .model-picker__trigger > svg { flex: none; color: var(--fg-2); }
 .model-picker__trigger-copy { display: grid; min-width: 0; line-height: 1.2; }
 .model-picker__trigger-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-picker__trigger-copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: 10px; }
+.model-picker__trigger-copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: max(10px, calc(10px * var(--font-scale))); }
 
 .model-picker__popup {
   position: fixed;
@@ -88,17 +88,17 @@
 .model-picker__content { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 11px 11px 8px; }
 .model-picker__head { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 2px 8px; }
 .model-picker__heading { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.model-picker__heading strong { overflow: hidden; color: var(--fg-0); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.model-picker__heading > span { color: var(--fg-2); font-size: 10px; }
+.model-picker__heading strong { overflow: hidden; color: var(--fg-0); font-size: calc(13px * var(--font-scale)); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker__heading > span { color: var(--fg-2); font-size: max(10px, calc(10px * var(--font-scale))); }
 .model-picker__search { display: flex; align-items: center; gap: 6px; width: min(190px, 58%); min-width: 96px; height: 31px; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: var(--bg-inset); color: var(--fg-2); }
 .model-picker__search:focus-within { border-color: var(--blue-line); box-shadow: 0 0 0 2px var(--blue-soft); }
 .model-picker__search > svg { flex: none; }
-.model-picker__search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fg-0); font-size: 11px; }
+.model-picker__search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fg-0); font-size: max(11px, calc(11px * var(--font-scale))); }
 .model-picker__search input::placeholder { color: var(--fg-3); }
 .model-picker__search input::-webkit-search-cancel-button { display: none; }
 .model-picker__search button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-2); }
 .model-picker__search button:hover { background: var(--bg-hover); color: var(--fg-0); }
-.model-picker__notice { margin: 0 2px 7px; padding: 6px 8px; border-radius: var(--radius-xs, 8px); background: var(--bg-hover); color: var(--fg-2); font-size: 10px; line-height: 1.4; }
+.model-picker__notice { margin: 0 2px 7px; padding: 6px 8px; border-radius: var(--radius-xs, 8px); background: var(--bg-hover); color: var(--fg-2); font-size: max(10px, calc(10px * var(--font-scale))); line-height: 1.4; }
 .model-picker__notice--warn { background: var(--warn-soft); color: var(--warn); }
 .model-picker__models { display: grid; align-content: start; gap: 3px; min-height: 0; max-height: 330px; overflow: auto; overscroll-behavior: contain; padding: 1px 3px 3px 1px; animation: model-picker-list-in var(--motion-ui, 180ms) var(--ease-out) both; }
 .model-picker__model {
@@ -118,8 +118,8 @@
   transition: background var(--motion-fast, 120ms) var(--ease-standard), border-color var(--motion-fast, 120ms) var(--ease-standard), color var(--motion-fast, 120ms) var(--ease-standard), transform var(--motion-fast, 120ms) var(--ease-standard);
 }
 .model-picker__model-copy { display: grid; gap: 2px; min-width: 0; }
-.model-picker__model-copy strong { overflow-wrap: anywhere; color: var(--fg-0); font-size: 12px; font-weight: 550; line-height: 1.35; }
-.model-picker__model-copy small { overflow: hidden; color: var(--fg-2); font-size: 10px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker__model-copy strong { overflow-wrap: anywhere; color: var(--fg-0); font-size: calc(12px * var(--font-scale)); font-weight: 550; line-height: 1.35; }
+.model-picker__model-copy small { overflow: hidden; color: var(--fg-2); font-size: max(10px, calc(10px * var(--font-scale))); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .model-picker__model-copy .model-picker__model-note { overflow-wrap: anywhere; white-space: normal; }
 .model-picker__model > svg { flex: none; color: var(--blue-strong); }
 .model-picker__model:hover:not(.is-disabled), .model-picker__model.is-active:not(.is-selected) { background: var(--bg-hover); color: var(--fg-0); }
@@ -127,23 +127,23 @@
 .model-picker__model.is-selected.is-active { background: color-mix(in srgb, var(--blue-soft) 74%, var(--bg-active)); }
 .model-picker__model.is-disabled { cursor: not-allowed; opacity: .52; }
 .model-picker__model:focus-visible { outline: 2px solid var(--blue-line); outline-offset: 1px; }
-.model-picker__empty { padding: 24px 12px; color: var(--fg-2); font-size: 11px; text-align: center; }
+.model-picker__empty { padding: 24px 12px; color: var(--fg-2); font-size: max(11px, calc(11px * var(--font-scale))); text-align: center; }
 .model-picker__custom { display: grid; gap: 5px; margin: 7px 2px 2px; padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm, 8px); }
-.model-picker__custom > label { color: var(--fg-1); font-size: 10px; font-weight: 600; }
+.model-picker__custom > label { color: var(--fg-1); font-size: max(10px, calc(10px * var(--font-scale))); font-weight: 600; }
 .model-picker__custom > div { display: flex; gap: 6px; }
-.model-picker__custom input { min-width: 0; flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; outline: 0; background: var(--bg-inset); color: var(--fg-0); font-size: 11px; }
+.model-picker__custom input { min-width: 0; flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; outline: 0; background: var(--bg-inset); color: var(--fg-0); font-size: max(11px, calc(11px * var(--font-scale))); }
 .model-picker__custom input:focus { border-color: var(--blue-line); box-shadow: 0 0 0 2px var(--blue-soft); }
-.model-picker__custom button { padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-hover); color: var(--fg-0); font-size: 10px; }
+.model-picker__custom button { padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-hover); color: var(--fg-0); font-size: max(10px, calc(10px * var(--font-scale))); }
 .model-picker__custom button:disabled { opacity: .45; }
-.model-picker__custom small { color: var(--fg-2); font-size: 9px; line-height: 1.4; }
-.model-picker__foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 25px; margin: 5px 2px 0; padding-top: 6px; border-top: 1px solid var(--line-soft); color: var(--fg-3); font-size: 9px; }
-.model-picker__foot button { padding: 2px 4px; border: 0; background: transparent; color: var(--blue-strong); font-size: 10px; }
+.model-picker__custom small { color: var(--fg-2); font-size: max(9px, calc(9px * var(--font-scale))); line-height: 1.4; }
+.model-picker__foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 25px; margin: 5px 2px 0; padding-top: 6px; border-top: 1px solid var(--line-soft); color: var(--fg-3); font-size: max(9px, calc(9px * var(--font-scale))); }
+.model-picker__foot button { padding: 2px 4px; border: 0; background: transparent; color: var(--blue-strong); font-size: max(10px, calc(10px * var(--font-scale))); }
 .model-picker__foot button:hover { text-decoration: underline; }
 
 .composer__model-picker { width: fit-content; max-width: min(160px, 44vw); min-width: 0; min-height: 30px; padding: 3px 7px; border-color: transparent; background: transparent; font-size: var(--text-xs); }
 .composer__model-picker .model-picker__trigger-copy { max-width: min(126px, 34vw); }
 .composer__model-picker:hover:not(:disabled), .composer__model-picker[aria-expanded='true'] { background: var(--bg-hover); border-color: var(--line); }
-.composer__model-picker .model-picker__trigger-copy > small { font-size: 9px; }
+.composer__model-picker .model-picker__trigger-copy > small { font-size: max(9px, calc(9px * var(--font-scale))); }
 .cfg__model-picker { width: 100%; justify-content: space-between; }
 
 @keyframes model-picker-in { from { opacity: 0; transform: translateY(var(--model-picker-shift, 6px)) scale(.97); } to { opacity: 1; transform: none; } }

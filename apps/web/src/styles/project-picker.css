@@ -18,7 +18,7 @@
 .project-picker__no-sources { padding: 20px 10px; text-align: center; color: var(--fg-3); font-size: var(--text-sm); }
 .project-picker__source-foot { display: flex; justify-content: space-between; align-items: center; width: 100%; color: var(--fg-3); font-size: var(--text-xs); }
 .project-picker__source-foot span { display: flex; align-items: center; gap: 5px; }
-.project-picker__source-foot kbd, .project-picker__keys kbd { padding: 1px 4px; color: var(--fg-2); background: var(--bg-inset); border: 1px solid var(--line-soft); border-radius: 4px; font-size: 10px; }
+.project-picker__source-foot kbd, .project-picker__keys kbd { padding: 1px 4px; color: var(--fg-2); background: var(--bg-inset); border: 1px solid var(--line-soft); border-radius: 4px; font-size: max(10px, calc(10px * var(--font-scale))); }
 .project-picker__toolbar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 7px 10px; border-bottom: 1px solid var(--line-soft); }
 .project-picker__back, .project-picker__tiny { display: inline-flex; justify-content: center; align-items: center; flex: none; gap: 5px; min-width: 27px; height: 27px; padding: 0 6px; color: var(--fg-2); background: transparent; border: 0; border-radius: 5px; font-size: var(--text-xs); }
 .project-picker__back:hover:not(:disabled), .project-picker__tiny:hover:not(:disabled), .project-picker__tiny[aria-pressed="true"] { color: var(--fg-0); background: var(--bg-hover); }
@@ -30,36 +30,36 @@
 .project-picker__add { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 30px; padding: 0 9px; color: var(--fg-0); background: var(--bg-hover); border: 1px solid var(--line-soft); border-radius: 5px; font-size: var(--text-xs); font-weight: 500; }
 .project-picker__add:hover:not(:disabled) { background: var(--bg-active); border-color: var(--line-strong); }
 .project-picker__add:disabled { opacity: .45; cursor: not-allowed; }
-.project-picker__add span { color: var(--fg-3); font-size: 10px; }
+.project-picker__add span { color: var(--fg-3); font-size: max(10px, calc(10px * var(--font-scale))); }
 .project-picker__form-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 13px; border-bottom: 1px solid var(--line-soft); }
 .project-picker__field { display: grid; gap: 4px; min-width: 0; color: var(--fg-2); font-size: var(--text-xs); }
 .project-picker__field input { min-width: 0; height: 30px; padding: 4px 8px; font-size: var(--text-xs); }
-.project-picker__field small { color: var(--fg-3); font-size: 10px; line-height: 1.35; }
+.project-picker__field small { color: var(--fg-3); font-size: max(10px, calc(10px * var(--font-scale))); line-height: 1.35; }
 .project-picker__directory-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 35px; padding: 4px 13px; color: var(--fg-2); }
 .project-picker__directory-head strong { color: var(--fg-1); font-size: var(--text-xs); font-weight: 550; }
 .project-picker__directory-tools { display: flex; align-items: center; gap: 3px; }
-.project-picker__directory-tools select { max-width: 150px; height: 25px; padding: 2px 6px; color: var(--fg-2); background: transparent; border: 1px solid transparent; border-radius: 4px; font-size: 10px; }
+.project-picker__directory-tools select { max-width: 150px; height: 25px; padding: 2px 6px; color: var(--fg-2); background: transparent; border: 1px solid transparent; border-radius: 4px; font-size: max(10px, calc(10px * var(--font-scale))); }
 .project-picker__directory-tools select:hover, .project-picker__directory-tools select:focus-visible { background: var(--bg-hover); border-color: var(--line-soft); }
 .project-picker__body { min-height: 150px; max-height: min(38vh, 310px); overflow: auto; padding: 2px 7px 7px; }
 .project-picker__folders { display: grid; gap: 1px; }
 .project-picker__folder { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 0 8px; text-align: left; color: var(--fg-1); background: transparent; border: 0; border-radius: 4px; font-size: var(--text-xs); }
 .project-picker__folder > svg:first-child { flex: none; color: var(--fg-3); }
 .project-picker__folder > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-picker__folder > small { color: var(--fg-3); font-size: 10px; }
+.project-picker__folder > small { color: var(--fg-3); font-size: max(10px, calc(10px * var(--font-scale))); }
 .project-picker__folder > svg:last-child { color: var(--fg-3); opacity: 0; }
 .project-picker__folder:hover, .project-picker__folder.is-active, .project-picker__folder[aria-selected="true"] { background: var(--bg-hover); color: var(--fg-0); }
 .project-picker__folder:hover > svg:last-child, .project-picker__folder.is-active > svg:last-child { opacity: 1; }
 .project-picker__folder:disabled { opacity: .5; cursor: default; }
 .project-picker__loading, .project-picker__empty { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 138px; color: var(--fg-3); font-size: var(--text-xs); }
-.project-picker__notice { padding: 5px 14px 7px; color: var(--fg-3); font-size: 10px; }
-.project-picker__keys { display: flex; align-items: center; gap: 4px; flex: 1; color: var(--fg-3); font-size: 10px; white-space: nowrap; }
+.project-picker__notice { padding: 5px 14px 7px; color: var(--fg-3); font-size: max(10px, calc(10px * var(--font-scale))); }
+.project-picker__keys { display: flex; align-items: center; gap: 4px; flex: 1; color: var(--fg-3); font-size: max(10px, calc(10px * var(--font-scale))); white-space: nowrap; }
 .project-picker__keys > span { margin: 0 2px; color: var(--fg-3); }
 .project-picker__reveal { min-height: 28px; padding: 0 8px; font-size: var(--text-xs); }
 
 @media (max-width: 560px) {
   .modal--palette:has(.project-picker) { width: calc(100vw - 20px); }
   .project-picker__form-fields { grid-template-columns: 1fr; }
-  .project-picker__keys { gap: 3px; font-size: 9px; }
+  .project-picker__keys { gap: 3px; font-size: max(9px, calc(9px * var(--font-scale))); }
   .project-picker__keys kbd { padding: 1px 3px; }
   .project-picker__directory-tools { gap: 0; }
   .project-picker__directory-tools select { max-width: 90px; }
