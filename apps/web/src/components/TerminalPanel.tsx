@@ -8,6 +8,9 @@ import { terminalBus } from '../store/terminalBus';
 import { Button, IconButton } from './ui';
 import { ScopeSwitch } from './context/scope';
 
+// The terminal sets its font size in JS, so it scales with the same setting as the CSS text sizes (14 is the 1x base).
+const scaledTerminalFont = (setting: number | undefined): number => Math.round(12.5 * ((setting ?? 14) / 14));
+
 const css = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 export default function TerminalPanel({ active }: { active: boolean }) {
@@ -25,6 +28,7 @@ export default function TerminalPanel({ active }: { active: boolean }) {
   const note = useMingle((s) => s.terminal.note);
   const connection = useMingle((s) => s.connection);
   const theme = useMingle((s) => s.boot?.settings.theme);
+  const fontSize = useMingle((s) => s.boot?.settings.fontSize ?? 14);
   const hasProject = useMingle((s) => Boolean(s.activeProjectId));
 
   useEffect(() => {
@@ -50,7 +54,7 @@ export default function TerminalPanel({ active }: { active: boolean }) {
       setupFrame.current = null;
       if (cancelled || !alive.current || !activeRef.current) return;
       const t = new Terminal({
-        fontFamily: 'JetBrains Mono, ui-monospace, SF Mono, Menlo, Consolas, monospace', fontSize: 12.5, lineHeight: 1.25, cursorBlink: true,
+        fontFamily: 'JetBrains Mono, ui-monospace, SF Mono, Menlo, Consolas, monospace', fontSize: scaledTerminalFont(useMingle.getState().boot?.settings.fontSize), lineHeight: 1.25, cursorBlink: true,
         scrollback: 5000, theme: { background: css('--bg-inset'), foreground: css('--fg-0'), cursor: css('--accent'), selectionBackground: css('--accent-soft') },
       });
       const fit = new FitAddon();
@@ -87,6 +91,13 @@ export default function TerminalPanel({ active }: { active: boolean }) {
       setupFrame.current = null;
     };
   }, [active]);
+
+  useEffect(() => {
+    const t = term.current;
+    if (!t) return;
+    t.options.fontSize = scaledTerminalFont(fontSize);
+    try { fitRef.current?.fit(); } catch { /* host not measurable yet */ }
+  }, [fontSize]);
 
   useEffect(() => {
     if (term.current) term.current.options.theme = { background: css('--bg-inset'), foreground: css('--fg-0'), cursor: css('--accent'), selectionBackground: css('--accent-soft') };
