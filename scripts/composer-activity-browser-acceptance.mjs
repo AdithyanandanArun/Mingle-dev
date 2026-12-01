@@ -168,8 +168,7 @@ async function withPage({ viewport = { width: 1000, height: 860 }, reducedMotion
 function ui(page) {
   const input = page.locator('textarea.composer__input').first();
   const composer = page.locator('.composer').first();
-  // The strip is the existing progress disclosure; the test accepts either its current class or a data-attribute hook.
-  const strip = page.locator('.status-bar, [data-activity-strip]').first();
+  const strip = page.locator('.status-bar').first();
   // Everything the composer shows above its textarea: the progress strip, or the question dock that replaces it.
   const activity = page.locator('.composer-activity, .status-bar, [data-activity-strip]').first();
   const rail = page.locator('.single-subagents').first();
@@ -231,24 +230,25 @@ try {
     assert.equal(await page.locator('.chat').count(), 1, 'real SessionPane chat root');
   }));
 
-  await test('subagents and find share one row and stay out of the composer', () => withPage({ setup: () => { world.nativeChild = 'running'; world.delegated = [delegatedRecord()]; } }, async ({ page, shot, ui: u }) => {
+  await test('subagents sit at the right edge outside the composer', () => withPage({ setup: () => { world.nativeChild = 'running'; world.delegated = [delegatedRecord()]; } }, async ({ page, shot, ui: u }) => {
     await u.rail.waitFor();
     assert.equal(await u.rail.evaluate((node) => node.classList.contains('single-subagents--embedded')), false, 'rail is standalone');
     assert.equal(await u.rail.evaluate((node) => node.closest('.status-bar, [data-activity-strip], .session-progress') === null), true, 'rail is outside the strip');
-    assert.equal(await u.toggle.getAttribute('aria-expanded'), 'false', 'subagents start collapsed on a wide display');
-    const [rail, find, toolbar] = await Promise.all([
-      u.boxOf(u.rail), u.boxOf(page.locator('.conversation-nav')), u.boxOf(page.locator('.chat__tools')),
+    assert.equal(await u.toggle.getAttribute('aria-expanded'), 'false', 'in-flow subagents start collapsed');
+    const [toggle, history, rail] = await Promise.all([
+      u.boxOf(u.toggle), u.boxOf(page.locator('.chat__history')), u.boxOf(u.rail),
     ]);
-    assert.equal(rail.top, find.top, 'find and subagents share a row');
-    assert.ok(toolbar.bottom - toolbar.top <= 44, 'the toolbar stays compact');
+    assert.equal(toggle.right, history.right - 16, 'the in-flow pill aligns with the right edge');
+    assert.ok(rail.height <= 44, 'the collapsed row stays compact');
     await u.noOverlap(u.rail, u.input);
-    await shot('compact-conversation-toolbar');
+    await shot('compact-subagents-row');
   }));
 
   await test('message markers preview and focus loaded turns by pointer and keyboard', () => withPage({
     viewport: { width: 1440, height: 900 },
     setup: () => {
       world.messages = [
+        { id: 'jump-first-user', sessionId: SESSION, role: 'user', content: 'Example opening request', createdAt: iso(Date.now() - 120_000) },
         { id: 'jump-first-reply', sessionId: SESSION, role: 'assistant', content: 'Example first response', createdAt: iso(Date.now() - 90_000) },
         { id: 'jump-second-user', sessionId: SESSION, role: 'user', content: 'Example follow-up', createdAt: iso(Date.now() - 60_000) },
         { id: 'jump-second-reply', sessionId: SESSION, role: 'assistant', content: 'Example second response', createdAt: iso(Date.now() - 30_000) },
@@ -256,18 +256,24 @@ try {
     },
   }, async ({ page }) => {
     const rail = page.getByRole('navigation', { name: 'Jump to message' });
-    const [first, second] = await rail.getByRole('button').all();
-    const hint = rail.locator('.message-jump__hint');
+    const first = rail.getByRole('button', { name: /Example opening request/ });
+    const second = rail.getByRole('button', { name: /Example follow-up/ });
+    const card = rail.locator('.message-jump__card');
+    const hint = card.locator('[data-hint="true"]');
+    const [railBox, historyBox] = await Promise.all([rail.boundingBox(), page.locator('.chat__history').boundingBox()]);
+    assert.ok(railBox && historyBox && railBox.x - historyBox.x === 14, 'the picker is pinned to the conversation’s left edge');
     await first.hover();
-    await hint.getByText('Example first response').waitFor();
-    assert.equal(await first.locator('span').evaluate((el) => getComputedStyle(el).transform), 'matrix(2.4, 0, 0, 1, 0, 0)', 'hovered marker expands');
-    assert.equal(await hint.evaluate((el) => getComputedStyle(el).transitionProperty), 'none', 'reduced motion disables preview animation');
+    await hint.filter({ hasText: 'Example opening request' }).waitFor();
+    const cardBox = await card.boundingBox();
+    assert.ok(cardBox && cardBox.x >= railBox.x + railBox.width, 'the preview opens toward the transcript');
+    assert.equal(await first.locator('span').evaluate((el) => getComputedStyle(el).transform), 'matrix(2, 0, 0, 1, 0, 0)', 'hovered marker expands');
+    assert.equal(await card.evaluate((el) => getComputedStyle(el).transitionProperty), 'none', 'reduced motion disables preview animation');
     await first.focus();
     await first.press('ArrowDown');
     assert.equal(await second.evaluate((el) => el === document.activeElement), true, 'arrow navigation moves focus');
-    await hint.getByText('Example second response').waitFor();
+    await hint.filter({ hasText: 'Example follow-up' }).waitFor();
     await second.press('Escape');
-    await hint.waitFor({ state: 'hidden' });
+    await card.waitFor({ state: 'hidden' });
     await second.press('Enter');
     assert.equal(await page.locator('[data-message-id="jump-second-user"]').evaluate((node) => {
       const row = node.getBoundingClientRect();
@@ -275,7 +281,7 @@ try {
       return node === document.activeElement && row.top < scroll.bottom && row.bottom > scroll.top;
     }), true, 'activation focuses and reveals the exact message');
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await rail.isVisible(), false, 'the rail keeps clear of the transcript on phones');
+    await page.locator('.message-jump').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Find & bookmarks' }).click();
     await page.getByRole('searchbox', { name: 'Search loaded messages' }).waitFor();
   }));
@@ -308,8 +314,9 @@ try {
   }));
 
   await test('strip summarizes waiting questions and working children', () => withPage({ setup: () => { world.sessionStatus = 'waiting'; world.nativeChild = 'running'; world.delegated = [delegatedRecord()]; world.questions = [questionRecord()]; } }, async ({ page, shot, ui: u }) => {
-    await u.activity.waitFor();
-    assert.match(await u.activity.innerText(), /waiting/i, 'the composer activity area names the waiting question');
+    await u.card().waitFor();
+    await u.strip.waitFor();
+    assert.match(await u.strip.innerText(), /Waiting for your answer/i, 'progress names the pending question');
     assert.equal(await u.strip.count(), 1, 'the progress strip is present while a question is pending, so the two running children are summarized there');
     const text = await u.strip.innerText();
     assert.match(text, /\b2\b/, `strip counts the two running children: ${text}`);
@@ -324,7 +331,7 @@ try {
     ];
     world.queuedMessages = [{ id: 'example-internal-queue', sessionId: SESSION, kind: 'subagent-result', subagentId: world.delegated[0].id, content: 'Example private queued handoff', intent: 'normal', skills: [], attachmentIds: [], contextRefs: [], createdAt: iso() }];
   } }, async ({ page, ui: u, shot }) => {
-    await page.getByText('Subagent @example-reviewer finished. Human discussion.', { exact: true }).waitFor();
+    await page.getByRole('log').getByText('Subagent @example-reviewer finished. Human discussion.', { exact: true }).waitFor();
     assert.equal(await page.getByText('Example private handoff payload', { exact: true }).count(), 0);
     assert.equal(await page.getByText('Example private queued handoff', { exact: true }).count(), 0);
     assert.equal(await page.getByRole('region', { name: 'Queued messages', exact: true }).count(), 0);
@@ -394,7 +401,9 @@ try {
     await u.card().waitFor();
     assert.equal(await u.card().evaluate((node) => node.closest('.chat__history, .chat__scroll') === null), true, 'question is in the dock, not the transcript');
     // Let the entrance settle before measuring, so a mid-flight transform cannot decide the position.
-    await u.card().evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {}))));
+    await u.card().evaluate((node) => Promise.all(
+      node.closest('.composer-question-dock__body').getAnimations().map((animation) => animation.finished.catch(() => {})),
+    ));
     const above = await u.card().evaluate((node) => node.getBoundingClientRect().bottom <= document.querySelector('textarea.composer__input').getBoundingClientRect().top + 1);
     assert.equal(above, true, 'dock sits above the composer');
     const animated = await u.card().evaluate((node) => {
@@ -425,7 +434,7 @@ try {
     await u.card().getByRole('checkbox', { name: /^Visual/ }).check();
     await shot('question-ready-to-submit');
     await u.card().getByRole('button', { name: 'Submit answers', exact: true }).click();
-    await u.card().getByText('Provider question answered').waitFor();
+    await u.pendingCards.waitFor({ state: 'detached' });
     assert.deepEqual(posts(`/api/questions/${QUESTION}/answer`).map((item) => item.body), [{ scope: ['Composer'], checks: ['Visual'] }]);
     assert.equal(await u.pendingCards.count(), 0, 'no pending question remains in the dock');
     await shot('question-answered');
@@ -434,7 +443,7 @@ try {
   await test('cancelling a pending question calls the real cancel endpoint', () => withPage({ setup: () => { world.sessionStatus = 'waiting'; world.questions = [questionRecord()]; } }, async ({ ui: u }) => {
     await u.card().waitFor();
     await u.card().getByRole('button', { name: 'Cancel request', exact: true }).click();
-    await u.card().getByText('Provider question cancelled').waitFor();
+    await u.pendingCards.waitFor({ state: 'detached' });
     assert.equal(posts(`/api/questions/${QUESTION}/cancel`).length, 1);
     assert.equal(posts(`/api/questions/${QUESTION}/answer`).length, 0);
   }));
@@ -450,7 +459,7 @@ try {
     assert.equal(await u.pendingCards.count(), 1, 'the question stays pending after a rejection');
     await shot('question-rejected');
     await u.card().getByRole('button', { name: 'Submit answers', exact: true }).click();
-    await u.card().getByText('Provider question answered').waitFor();
+    await u.pendingCards.waitFor({ state: 'detached' });
     assert.equal(posts(`/api/questions/${QUESTION}/answer`).length, 2, 'the retry posts again');
   }));
 
@@ -462,7 +471,7 @@ try {
     await page.keyboard.press('Space');
     await u.card().getByRole('button', { name: 'Submit answers', exact: true }).focus();
     await page.keyboard.press('Enter');
-    await u.card().getByText('Provider question answered').waitFor();
+    await u.pendingCards.waitFor({ state: 'detached' });
     assert.deepEqual(posts(`/api/questions/${QUESTION}/answer`).map((item) => item.body), [{ scope: ['Composer'], checks: ['Visual'] }]);
   }));
 
