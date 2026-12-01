@@ -828,13 +828,16 @@ try {
   }, async ({ page, ui: u, shot }) => {
     const heading = u.label('Working toward your goal');
     assert.equal(await heading.getAttribute('aria-expanded'), 'false');
+    assert.ok(await heading.getByText('Running a command…').isVisible());
+    assert.ok(await heading.locator('[data-activity="command"] svg').isVisible());
     assert.equal(await page.locator('.status-bar').count(), 0, 'no second status panel outside the goal');
     const helperToggle = page.getByRole('button', { name: /^(Expand|Collapse) subagents$/ });
     assert.equal(await helperToggle.count(), 1, 'helpers have their own floating disclosure');
     assert.equal(await u.pause.isVisible(), true, 'controls remain outside collapsed details');
     await heading.click();
     await page.getByRole('list', { name: 'Task checklist' }).waitFor();
-    if (await helperToggle.getAttribute('aria-expanded') === 'false') await helperToggle.click();
+    assert.equal(await helperToggle.getAttribute('aria-expanded'), 'false', 'helpers already present at load start collapsed');
+    await helperToggle.click();
     await page.getByRole('button', { name: 'Open @example-helper-1 subagent session' }).click();
     await page.getByText('Opened helper example-helper-1', { exact: true }).waitFor();
     find('s-a').counters.turns = 2; await u.refresh();

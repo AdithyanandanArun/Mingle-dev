@@ -272,6 +272,23 @@ async function main() {
     assert.equal(await page.getByRole('button', { name: 'Start a subagent', exact: true }).count(), 0);
     assert.equal(await rail.count(), 0);
   });
+  await test('new summons reopen Subagents and routine updates respect a manual collapse', async () => {
+    fixture = makeActivity('claude', 'Agent');
+    await refresh();
+    await rail.getByRole('button', { name: 'Collapse subagents' }).waitFor();
+    await rail.getByRole('button', { name: 'Collapse subagents' }).press('Escape');
+    await rail.getByRole('button', { name: 'Expand subagents' }).waitFor();
+    await refresh();
+    assert.equal(await rail.getByRole('button', { name: 'Expand subagents' }).count(), 1);
+    const native = fixture;
+    fixture = (boot) => {
+      native(boot);
+      const at = new Date().toISOString();
+      boot.delegatedSubagents = [delegatedRecord({ id: 'auto-opens-delegated', name: 'example-new-helper', status: 'running' }, at)];
+    };
+    await refresh();
+    await rail.getByRole('button', { name: 'Open @example-new-helper subagent session' }).waitFor();
+  });
   for (const [provider, name] of [['claude', 'Agent'], ['codex', 'agent:spawnAgent'], ['opencode', 'task']]) {
     await test(`${provider} child appears automatically on activity with no explicit delegation request`, async () => {
       fixture = makeActivity(provider, name);
