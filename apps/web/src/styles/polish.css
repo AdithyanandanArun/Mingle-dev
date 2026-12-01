@@ -63,9 +63,11 @@
 .conversation-nav__panel li > button:first-child { flex: 1; min-width: 0; padding: 5px 6px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-nav__panel li > button:hover, .conversation-nav__heading button:hover { background: var(--bg-hover); }
 .conversation-nav__load, .conversation-nav__scope button { justify-self: start; color: var(--fg-1); background: transparent; border: 0; text-decoration: underline; cursor: pointer; font-size: var(--text-xs); }
-/* Phones: the panel spans the viewport below the header so it never runs off either edge. */
+/* On narrow screens the header or fallback row anchors the panel across the available width. */
 @media (max-width: 600px) {
-  .conversation-nav__panel { position: fixed; inset-inline: 8px; inset-block-start: calc(var(--header-h) + 4px); width: auto; max-width: none; max-height: calc(100dvh - var(--header-h) - 16px); }
+  .header:has(.conversation-nav) { position: relative; }
+  .conversation-nav { position: static; }
+  .conversation-nav__panel { inset-inline: 8px; width: auto; }
 }
 @media (pointer: coarse) { .conversation-nav > .ibtn { width: 44px; height: 44px; } }
 
