@@ -37,7 +37,7 @@ try {
     if (path === '/api/bootstrap') return route.fulfill({ json: bootstrap() });
     if (path === '/api/settings' && request.method() === 'PATCH') {
       const patch = request.postDataJSON(); writes.push(patch);
-      assert.ok(Object.keys(patch).every((key) => key === 'theme'));
+      assert.ok(Object.keys(patch).every((key) => key === 'theme' || key === 'fontSize'));
       if (rejectSave) return route.fulfill({ status: 503, json: { error: 'Example appearance save failed.' } });
       settings = { ...settings, ...patch }; return route.fulfill({ json: settings });
     }
@@ -64,12 +64,12 @@ try {
   await page.getByText('Example appearance workspace · no provider calls', { exact: true }).waitFor();
   assert.equal(await page.getByRole('combobox', { name: 'System title bar', exact: true }).count(), 0, 'browser clients have no desktop preference');
   await expectTheme('dark', '#f0f0f0');
-  assert.deepEqual(await surfaces(), { '--bg-app': '#0e0e0e', '--bg-sidebar': '#121212', '--bg-panel': '#161616', '--bg-surface': '#1c1c1c',
-    '--bg-raised': '#242424', '--bg-inset': '#0e0e0e', '--bg-message': '#1c1c1c', '--bg-active': 'rgba(255, 255, 255, 0.075)' });
+  assert.deepEqual(await surfaces(), { '--bg-app': '#151515', '--bg-sidebar': '#101010', '--bg-panel': '#1e1e1e', '--bg-surface': '#242424',
+    '--bg-raised': '#2b2b2b', '--bg-inset': '#151515', '--bg-message': '#232323', '--bg-active': 'rgba(255, 255, 255, 0.075)' });
   await expectControl('Example primary', 'backgroundColor', 'rgb(240, 240, 240)');
   await expectControl('Example send', 'backgroundColor', 'rgb(240, 240, 240)');
   await expectControl('Example secondary', 'color', 'rgb(240, 240, 240)');
-  await expectControl('Example secondary', 'backgroundColor', 'rgb(28, 28, 28)');
+  await expectControl('Example secondary', 'backgroundColor', 'rgb(36, 36, 36)');
   assert.equal(await page.getByRole('button', { name: 'Example disabled', exact: true }).isDisabled(), true);
   assert.equal(writes.length, 0, 'opening Appearance never writes a preference');
   await page.screenshot({ path: join(output, 'monochrome-dark.png'), fullPage: true });
@@ -78,8 +78,8 @@ try {
   assert.deepEqual(writes.at(-1), { theme: 'light' });
   await page.reload();
   await expectTheme('light', '#242424');
-  assert.deepEqual(await surfaces(), { '--bg-app': '#f8f8f8', '--bg-sidebar': '#f0f0f0', '--bg-panel': '#fafafa', '--bg-surface': '#ffffff',
-    '--bg-raised': '#ffffff', '--bg-inset': '#ededed', '--bg-message': '#eeeeee', '--bg-active': 'rgba(0, 0, 0, 0.07)' });
+  assert.deepEqual(await surfaces(), { '--bg-app': '#fafafa', '--bg-sidebar': '#f2f2f2', '--bg-panel': '#ffffff', '--bg-surface': '#ffffff',
+    '--bg-raised': '#ffffff', '--bg-inset': '#eeeeee', '--bg-message': '#eeeeee', '--bg-active': 'rgba(0, 0, 0, 0.07)' });
   await expectControl('Example primary', 'backgroundColor', 'rgb(36, 36, 36)');
   await expectControl('Example send', 'backgroundColor', 'rgb(36, 36, 36)');
   await expectControl('Example secondary', 'color', 'rgb(24, 24, 24)');
@@ -96,6 +96,75 @@ try {
   rejectSave = false;
   await choose('Light');
   await expectTheme('light', '#242424');
+
+  // Font size stepper: 12-18 px, scales the workspace text live, saves every settled step, rolls back on failure.
+  const stepper = (name) => page.getByRole('button', { name, exact: true });
+  const fontValue = () => page.locator('#st-font-size').textContent();
+  const fontScale = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--font-scale').trim());
+  // Chromium can report a custom-property-driven font size one frame late, so sample after two frames.
+  const sampleTextPx = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(parseFloat(getComputedStyle(document.querySelector('.settings-row:has(#st-font-size) .settings-row__copy p')).fontSize))))));
+  const clickSteps = (name, count) => page.evaluate(({ name, count }) => {
+    const button = [...document.querySelectorAll('button')].find((element) => element.getAttribute('aria-label') === name);
+    for (let i = 0; i < count; i += 1) button.click();
+  }, { name, count });
+  const settledSize = (px) => page.waitForFunction((px) => document.querySelector('#st-font-size')?.textContent === `${px} px`
+    && document.documentElement.style.getPropertyValue('--font-scale').trim() === String(px / 14), px);
+  // The last PATCH can still be in flight after the stepper settles, so poll for the expected write.
+  const waitWrite = async (fontSize) => { for (let i = 0; i < 300 && writes.at(-1)?.fontSize !== fontSize; i += 1) await new Promise((resolve) => setTimeout(resolve, 20)); assert.deepEqual(writes.at(-1), { fontSize }); };
+  assert.equal(await fontValue(), '14 px');
+  assert.equal(await page.locator('#st-font-size').getAttribute('aria-live'), 'polite');
+  assert.equal(await stepper('Reset').count(), 0, 'Reset is hidden at the default size');
+  assert.equal(await fontScale(), '1');
+  assert.ok(Math.abs(await sampleTextPx() - 12) < 0.01, 'the settings sample text follows the 12px base at 14 px');
+  const writesBeforeFont = writes.length;
+  await stepper('Increase font size').click();
+  await settledSize(15);
+  await waitWrite(15);
+  assert.ok(Math.abs(await sampleTextPx() - 12 * 15 / 14) < 0.05, `increasing 14 to 15 px scales the text (got ${await sampleTextPx()})`);
+  assert.equal(await stepper('Reset').isVisible(), true);
+  // Three clicks in one frame must all count: the workspace settles on 18 px.
+  await clickSteps('Increase font size', 3);
+  await settledSize(18);
+  await waitWrite(18);
+  assert.equal(await stepper('Increase font size').getAttribute('aria-disabled'), 'true', 'increase is disabled at 18 px');
+  const writesAtMax = writes.length;
+  await stepper('Increase font size').click({ force: true }); // aria-disabled keeps the element clickable, so force the click to prove it is a no-op
+  assert.equal(writes.length, writesAtMax, 'a disabled increase sends nothing');
+  assert.equal(await fontValue(), '18 px');
+  // Keyboard focus survives the disabled step.
+  await stepper('Increase font size').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Increase font size');
+  // Reset returns to 14 px and focus stays on the stepper.
+  await stepper('Reset').click();
+  await settledSize(14);
+  await waitWrite(14);
+  assert.equal(await stepper('Reset').count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Decrease font size');
+  // Decrease to the 12 px floor.
+  await clickSteps('Decrease font size', 2);
+  await settledSize(12);
+  assert.equal(await stepper('Decrease font size').getAttribute('aria-disabled'), 'true', 'decrease is disabled at 12 px');
+  // The value survives a reload from the saved settings.
+  await clickSteps('Increase font size', 2);
+  await settledSize(14);
+  await clickSteps('Increase font size', 2);
+  await settledSize(16);
+  await page.reload();
+  await page.getByRole('combobox', { name: 'Theme', exact: true }).waitFor();
+  await settledSize(16);
+  assert.equal(await fontValue(), '16 px');
+  // A failed save rolls back the store, the stepper and the workspace scale, and says so.
+  rejectSave = true;
+  await stepper('Increase font size').click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save text size. Reverted to 16 px.' }).waitFor();
+  await settledSize(16);
+  await waitWrite(17);
+  rejectSave = false;
+  await stepper('Reset').click();
+  await settledSize(14);
+  assert.equal(await page.getByRole('alert').filter({ hasText: 'Could not save text size' }).count(), 0, 'a later successful save clears the error');
+  assert.ok(writes.length > writesBeforeFont);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({ path: join(output, 'appearance-390.png'), fullPage: true });

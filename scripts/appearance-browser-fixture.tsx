@@ -50,6 +50,8 @@ async function mountFixture() {
   function Fixture() {
     const current = useMingle((state) => state.boot?.settings);
     useEffect(() => { if (current) document.documentElement.dataset.theme = current.theme; }, [current?.theme]);
+    // Mirrors App.tsx so the stepper's text size changes are visible in this fixture.
+    useEffect(() => { document.documentElement.style.setProperty('--font-scale', String((current?.fontSize ?? 14) / 14)); }, [current?.fontSize]);
     return <div className="app">
       <aside className="sidebar" aria-label="Example workspace sidebar"><div className="sidebar__brand"><span className="brand-name">Mingle</span></div><button className="sitem is-active">Example session</button></aside>
       <main className="main">
