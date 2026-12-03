@@ -1,3 +1,4 @@
+import { UsageOverview } from './UsageOverview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountUsageProvider, ProviderAccountUsageSnapshot, ProviderResetResult, RedeemProviderResetInput, UsageResetGrant, UsageWindow } from '@mingle/contracts';
 import { ArrowUpRight, Check, Clock3, Coins, RotateCcw, ShieldAlert } from 'lucide-react';
@@ -293,16 +294,24 @@ function ProviderUsage({ provider, now }: { provider: AccountUsageProvider; now:
 
 /** Account limits for Codex and Claude, independent of any active project or session. */
 export function UsageSettings() {
-  const [now, setNow] = useState(Date.now());
+  const [manage, setManage] = useState(false);
+  return <main className="usage-settings">
+    <header className="usage-settings__intro"><h1>Usage</h1></header>
+    <UsageOverview />
+    <details className="usage-settings__management" onToggle={(event) => setManage(event.currentTarget.open)}>
+      <summary>Manage Codex and Claude resets</summary>
+      {manage ? <UsageResetControls /> : null}
+    </details>
+  </main>;
+}
+
+function UsageResetControls() {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  return <main className="usage-settings">
-    <header className="usage-settings__intro"><div><p className="usage-settings__eyebrow">Settings / Usage</p><h1>Usage</h1><p>Account limits and reset credits for your connected provider apps. Usage is read on this page and when you refresh.</p></div></header>
-    <div className="usage-settings__provider-list">{PROVIDERS.map((provider) => <ProviderUsage key={provider} provider={provider} now={now} />)}</div>
-    <p className="usage-settings__footnote">Usage and availability come from each provider. Mingle does not estimate unreported limits or combine separate usage windows.</p>
-  </main>;
+  return <div className="usage-settings__provider-list">{PROVIDERS.map((provider) => <ProviderUsage key={provider} provider={provider} now={now} />)}</div>;
 }
 
 export default UsageSettings;

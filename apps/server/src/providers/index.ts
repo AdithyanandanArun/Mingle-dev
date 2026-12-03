@@ -58,6 +58,8 @@ export function getCatalog(session: Session, settings: AppSettings): Promise<Pro
   }
 }
 
+export { getAntigravityAccountUsage } from './antigravity/usage.js';
+
 /** Read account quota metadata without inference, credential extraction, or spending reset credits. */
 export function getUsage(session: Session, settings: AppSettings): Promise<ProviderUsage> {
   switch (session.provider) {

@@ -92,7 +92,14 @@ try {
   await page.goto(url);
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   assert.deepEqual(getCount, { codex: 0, claude: 0 }, 'opening General makes no provider usage requests');
+  await page.route('**/api/usage/overview', (route) => route.fulfill({ json: [
+    { provider: 'codex', usage: null, refreshing: false },
+    { provider: 'claude', usage: null, refreshing: false },
+    { provider: 'antigravity', usage: null, refreshing: false },
+    { provider: 'opencode', usage: null, refreshing: false },
+  ] }));
   await page.getByRole('button', { name: 'Usage', exact: true }).click();
+  await page.getByText('Manage Codex and Claude resets', { exact: true }).click();
   await page.getByRole('heading', { name: 'Usage', exact: true }).waitFor();
   await page.getByText('Five hour limit', { exact: true }).waitFor();
   await page.getByText('Weekly limit', { exact: true }).waitFor();
@@ -179,6 +186,7 @@ try {
   await page.getByRole('button', { name: 'General', exact: true }).click();
   await page.reload();
   await page.getByRole('button', { name: 'Usage', exact: true }).click();
+  await page.getByText('Manage Codex and Claude resets', { exact: true }).click();
   await page.getByRole('button', { name: 'Retry same attempt' }).waitFor();
   await page.getByRole('button', { name: /Refresh Codex usage/ }).click();
   await page.getByText('Expired example grant', { exact: true }).waitFor();
@@ -198,6 +206,7 @@ try {
   await page.getByRole('button', { name: 'General', exact: true }).click();
   assert.deepEqual(getCount, beforeLeaving, 'leaving Usage causes no provider requests');
   await page.getByRole('button', { name: 'Usage', exact: true }).click();
+  await page.getByText('Manage Codex and Claude resets', { exact: true }).click();
   await page.getByText('Five hour limit', { exact: true }).waitFor();
   assert.deepEqual(getCount, { codex: beforeLeaving.codex + 1, claude: beforeLeaving.claude + 1 }, 're-entering Usage starts fresh independent reads');
 
@@ -209,6 +218,7 @@ try {
   await page.getByRole('heading', { name: 'New sessions' }).waitFor();
   releaseCodexGet();
   await page.getByRole('button', { name: 'Usage', exact: true }).click();
+  await page.getByText('Manage Codex and Claude resets', { exact: true }).click();
   await page.getByText('Five hour limit', { exact: true }).waitFor();
   assert.equal(await page.getByText('Stale pre-unmount example', { exact: true }).count(), 0, 'an aborted refresh cannot apply after Usage unmount and re-entry');
   assert.deepEqual(getCount, { codex: beforeLeaving.codex + 3, claude: beforeLeaving.claude + 2 }, 'a fresh entry loads current snapshots after the old GET is abandoned');

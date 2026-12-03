@@ -1,4 +1,4 @@
-import type { AccountUsageProvider, AppSettings, Provider, ProviderAccountUsageSnapshot, ProviderCatalog, ProviderInfo, ProviderResetResult, ProviderUsage, RedeemProviderResetInput, Session } from '@mingle/contracts';
+import type { AccountUsageProvider, AppSettings, Provider, ProviderAccountUsageSnapshot, ProviderCatalog, ProviderInfo, ProviderResetResult, ProviderUsage, RedeemProviderResetInput, Session, UsageOverviewRow } from '@mingle/contracts';
 import type { Logger, ProviderRuntime } from './types.ts';
 import { errorMessage, HttpError, redactSecrets, truncate } from './util.ts';
 import { providerExecutable, providerName } from './provider-config.ts';
@@ -35,6 +35,60 @@ export class ProviderService {
   private readonly accountUsageEpoch = new Map<AccountUsageProvider, number>();
   private readonly accountUsageMutations = new Map<AccountUsageProvider, Promise<void>>();
   private readonly accountUsageResetInflight = new Map<AccountUsageProvider, { idempotencyKey: string; snapshotToken: string; creditId?: string; promise: Promise<ProviderResetResult> }>();
+
+  private overviewTimer?: NodeJS.Timeout;
+  private overviewClosed = false;
+  private overviewReads = new Map<Provider, { startedAt: number; pending: boolean; usage: ProviderUsage | null }>();
+
+  startUsageOverview(): void {
+    if (this.overviewTimer || this.overviewClosed) return;
+    this.refreshUsageOverview();
+    this.overviewTimer = setInterval(() => this.refreshUsageOverview(), USAGE_CACHE_MS);
+    this.overviewTimer.unref();
+  }
+
+  closeUsageOverview(): void {
+    clearInterval(this.overviewTimer);
+    this.overviewClosed = true;
+    this.overviewReads.clear();
+  }
+
+  usageOverview(): UsageOverviewRow[] {
+    return PROVIDERS.map((provider) => {
+      const entry = this.overviewReads.get(provider);
+      const account = provider === 'codex' || provider === 'claude' ? this.accountUsageCache.get(provider)?.value.usage : undefined;
+      return { provider, usage: account ?? entry?.usage ?? null, refreshing: entry?.pending ?? false };
+    });
+  }
+
+  refreshUsageOverview(force = false): void {
+    if (this.overviewClosed) return;
+    const now = Date.now();
+    for (const provider of PROVIDERS) {
+      const previous = this.overviewReads.get(provider);
+      if (previous?.pending || (previous && now - previous.startedAt < USAGE_REFRESH_MIN_MS)) continue;
+      const entry = { startedAt: now, pending: true, usage: previous?.usage ?? null };
+      this.overviewReads.set(provider, entry);
+      const unavailable = (notice: string): ProviderUsage => ({ provider, fetchedAt: new Date().toISOString(),
+        status: 'unavailable', plan: null, windows: [], credits: null, resets: null, notices: [notice] });
+      void Promise.resolve().then(async () => {
+        if (this.overviewReads.get(provider) !== entry) return;
+        if (provider === 'codex' || provider === 'claude') {
+          entry.usage = (await this.accountUsage(provider, force)).usage;
+        } else if (provider === 'antigravity') {
+          entry.usage = await this.providers.getAntigravityAccountUsage?.(this.getSettings()) ?? unavailable('Antigravity account quota is unavailable from this runtime.');
+        } else {
+          entry.usage = unavailable('OpenCode ACP reports conversation tokens. Account quota is managed by the model provider.');
+        }
+      }).catch(() => { entry.usage = unavailable('Account usage could not be refreshed.'); })
+        .finally(() => { entry.pending = false; });
+    }
+  }
+
+  private invalidateUsageOverview(): void {
+    this.overviewReads.clear();
+    if (this.overviewTimer) this.refreshUsageOverview();
+  }
 
   constructor(private readonly providers: ProviderRuntime, private readonly getSettings: () => AppSettings, private readonly log: Logger,
     private readonly onChange: () => void = () => {}) {}
@@ -75,6 +129,7 @@ export class ProviderService {
     for (const provider of ['codex', 'claude'] as const) this.accountUsageEpoch.set(provider, (this.accountUsageEpoch.get(provider) ?? 0) + 1);
     this.catalogs.clear();
     this.catalogInflight.clear();
+    this.invalidateUsageOverview();
     return this.probe();
   }
 
@@ -91,6 +146,7 @@ export class ProviderService {
     this.generation++;
     this.usageGeneration++;
     this.inflight = null;
+    this.invalidateUsageOverview();
     void this.probe();
   }
 
@@ -202,6 +258,7 @@ export class ProviderService {
   }
 
   private invalidateUsage(provider: AccountUsageProvider): void {
+    this.overviewReads.delete(provider);
     this.usageGeneration++;
     this.accountUsageEpoch.set(provider, (this.accountUsageEpoch.get(provider) ?? 0) + 1);
     this.accountUsageCache.delete(provider);

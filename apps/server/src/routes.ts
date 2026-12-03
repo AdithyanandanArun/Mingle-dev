@@ -566,6 +566,12 @@ export function buildRouter(s: Services) {
     const result: SessionUsage = { ...usage, session: { id: latest.id, inputTokens: latest.inputTokens, outputTokens: latest.outputTokens, costUsd: latest.costUsd } };
     return result;
   });
+  add('GET', '/api/usage/overview', () => s.providers.usageOverview());
+  add('POST', '/api/usage/overview/refresh', async (ctx) => {
+    await ctx.body(z.object({}).strict());
+    s.providers.refreshUsageOverview(true);
+    return s.providers.usageOverview();
+  });
   add('GET', '/api/providers/:provider/usage', (ctx) => {
     const provider = parse(AccountUsageProviderSchema, param(ctx, 'provider'));
     return s.providers.accountUsage(provider, ctx.url.searchParams.get('refresh') === 'true');

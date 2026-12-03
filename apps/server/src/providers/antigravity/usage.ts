@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AppSettings, ProviderUsage, Session } from '@mingle/contracts';
 import { isRecord, truncate } from '../common.js';
-import { closeAntigravity, isAntigravityAuthenticated, resolveAntigravity, safeAntigravityError, safeAntigravityText, startAntigravity, type AntigravityRuntime } from './runtime.js';
+import { closeAntigravity, resolveAntigravity, safeAntigravityError, safeAntigravityText, startAntigravity, type AntigravityRuntime } from './runtime.js';
 import { object } from './metadata.js';
 
 function unavailable(notice: string): ProviderUsage { return { provider: 'antigravity', fetchedAt: new Date().toISOString(), status: 'unavailable', plan: null, windows: [], credits: null, resets: null, notices: [truncate(safeAntigravityText(notice), 1500)] }; }
@@ -25,7 +25,7 @@ function parseReport(report: string, clipped: boolean): ProviderUsage {
     if (!bucket || windows.length >= 40) continue;
     const remaining = Number(bucket[2]);
     if (remaining > 100) continue;
-    windows.push({ id: `antigravity:${windows.length + 1}`, label: truncate(`${scope ? `${scope} · ` : ''}${bucket[1]!.trim()}`, 200), ...(scope ? { scope: truncate(scope, 100) } : {}),
+    windows.push({ id: `antigravity:${windows.length + 1}`, label: truncate(bucket[1]!.trim(), 200), ...(scope ? { scope: truncate(scope, 100) } : {}),
       remainingPercent: remaining, usedPercent: 100 - remaining, resetAt: resetTime(bucket[3]), windowMinutes: null });
   }
   return { provider: 'antigravity', fetchedAt: new Date().toISOString(), status: windows.length ? 'partial' : 'unavailable', plan: null, windows, credits: null, resets: null,
@@ -34,10 +34,13 @@ function parseReport(report: string, clipped: boolean): ProviderUsage {
 }
 /** Literal /usage is intercepted before inference in the publicly inspected Google ACP 1.4.1 release. */
 export async function getAntigravityUsage(session: Session, settings: AppSettings): Promise<ProviderUsage> {
-  if (session.provider !== 'antigravity') return unavailable('This quota reader is only for Antigravity.');
+  return session.provider === 'antigravity' ? getAntigravityAccountUsage(settings) : unavailable('This quota reader is only for Antigravity.');
+}
+
+export async function getAntigravityAccountUsage(settings: AppSettings): Promise<ProviderUsage> {
   const found = await resolveAntigravity(settings);
   if (!found.ok) return unavailable(found.reason);
-  if (!isAntigravityAuthenticated(found.executable.path)) return unavailable('Sign in to Google Antigravity in Settings, or complete a session setup, before checking quota. No model prompt was sent.');
+  if (found.executable.companion === null) return unavailable('Open /usage in the Antigravity CLI to see plan quotas. Google currently documents that command in its terminal interface.');
   let runtime: AntigravityRuntime | undefined;
   let workspace: string | undefined;
   let sessionId: string | null = null;
@@ -47,11 +50,14 @@ export async function getAntigravityUsage(session: Session, settings: AppSetting
   let collecting = false;
   let commandsArrived!: () => void;
   const commandsReady = new Promise<void>((resolve) => { commandsArrived = resolve; });
-  const limit = AbortSignal.timeout(60_000);
+  let loginRequired = false;
+  const authStop = new AbortController();
+  const limit = AbortSignal.any([AbortSignal.timeout(60_000), authStop.signal]);
   try {
     workspace = await mkdtemp(join(tmpdir(), 'relay-antigravity-usage-'));
     if (process.platform !== 'win32') await chmod(workspace, 0o700);
     runtime = await startAntigravity(found.executable.path, found.executable.companion, { cwd: workspace, timeoutMs: 12_000, signal: limit,
+      onAuthorizationUrl: () => { loginRequired = true; authStop.abort(); },
       notification: (method, params) => {
         const data = object(params); const update = object(data.update);
         if (method !== 'session/update' || sessionId && data.sessionId !== sessionId) return;
@@ -75,9 +81,9 @@ export async function getAntigravityUsage(session: Session, settings: AppSetting
     collecting = false;
     if (object(result).stopReason !== 'end_turn' || !report.trim()) return unavailable('Antigravity did not complete its native quota report.');
     return parseReport(report, clipped);
-  } catch (error) { return unavailable(`Antigravity quota could not be read: ${safeAntigravityError(error)}`); }
+  } catch (error) { return unavailable(loginRequired ? 'Sign in to Google Antigravity in Settings to read quota.' : `Antigravity quota could not be read: ${safeAntigravityError(error)}`); }
   finally {
     if (runtime) await closeAntigravity(runtime);
-    if (workspace && runtime) await rm(workspace, { recursive: true, force: true }).catch(() => {});
+    if (workspace) await rm(workspace, { recursive: true, force: true }).catch(() => {});
   }
 }

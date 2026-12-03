@@ -12,6 +12,7 @@ export interface ProviderRuntime {
   detectProviders(settings: AppSettings): Promise<ProviderInfo[]>;
   getCatalog?(session: Session, settings: AppSettings): Promise<ProviderCatalog>;
   getUsage?(session: Session, settings: AppSettings): Promise<ProviderUsage>;
+  getAntigravityAccountUsage?(settings: AppSettings): Promise<ProviderUsage>;
   getAccountUsage?(provider: AccountUsageProvider, settings: AppSettings): Promise<ProviderAccountUsageSnapshot>;
   redeemAccountUsageReset?(provider: AccountUsageProvider, settings: AppSettings, snapshotToken: string, input: RedeemProviderResetInput): Promise<ProviderResetResult>;
   invalidateAccountUsage?(): void;

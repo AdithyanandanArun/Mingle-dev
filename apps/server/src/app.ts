@@ -423,6 +423,7 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
       store.recordEvent({ type: 'runtime.started', summary: `Mingle server started on ${address().url}`, payload: { version: config.version, port: boundPort } });
       if (options.detectOnStart !== false) {
         providers.warm();
+        providers.startUsageOverview();
         void providers.list().then(() => providerUpdates.checkAll()).catch((error) => log('warn', 'Provider update check could not start', error));
       }
       if (store.listDelegatedSubagents().some((row) => row.status === 'running')) {
@@ -437,6 +438,7 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
       runtime.beginShutdown();
       closing ??= (async () => {
         setupLifecycle.abort();
+        providers.closeUsageOverview();
         workflows.close();
         await providerUpdates.close();
         await teamOrchestration.close();

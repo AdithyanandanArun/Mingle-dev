@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowDownToLine, ChevronsUpDown, FolderOpen, FolderPlus, FolderMinus, LayoutPanelLeft, MoreHorizontal, Network, Search, Settings, SquarePen, Loader2, Pin, Users } from 'lucide-react';
+import { Activity, ChartNoAxesColumn, ArrowDownToLine, ChevronsUpDown, FolderOpen, FolderPlus, FolderMinus, LayoutPanelLeft, MoreHorizontal, Network, Search, Settings, SquarePen, Loader2, Pin, Users } from 'lucide-react';
 import type { Project, Session } from '@mingle/contracts';
 import { useMingle, useProject, type View } from '../store/store';
 import { copyText } from '../lib/clipboard';
@@ -28,6 +28,7 @@ export function Sidebar() {
   const project = useProject();
   const teamInfo = useMingle((state) => project ? state.teamSessionsByProject[project.id] : undefined);
   const teamStructure = useTeamStructure().snapshot;
+  const settingsSection = useMingle((state) => state.settingsSection);
   const view = useMingle((state) => state.view);
   const sidebarOpen = useMingle((state) => state.sidebarOpen);
   const activeSessionId = useMingle((state) => state.activeProjectId ? state.sessionByProject[state.activeProjectId] : undefined);
@@ -196,7 +197,8 @@ export function Sidebar() {
     </div>
     {retainedMenu && menuPresent ? <ContextMenu key={menuKey} x={retainedMenu.x} y={retainedMenu.y} items={menuItems} returnFocus={retainedMenu.returnFocus} open={menuOpen} closing={menuClosing} onClose={closeMenu} /> : null}
     <footer className="sidebar__foot">
-      <IconButton label="Settings" active={view === 'settings'} onClick={() => useMingle.getState().openSettings()}><Settings size={15} /></IconButton>
+      <IconButton label="Settings" active={view === 'settings' && settingsSection !== 'usage'} onClick={() => useMingle.getState().openSettings()}><Settings size={15} /></IconButton>
+      <IconButton label="Usage" active={view === 'settings' && settingsSection === 'usage'} onClick={() => useMingle.getState().openSettings({ section: 'usage' })}><ChartNoAxesColumn size={15} /></IconButton>
       <IconButton label="Workspace" active={view === 'workspace'} onClick={() => setView('workspace')}><LayoutPanelLeft size={15} /></IconButton>
       <Menu width={192} trigger={(props) => <IconButton label="More workspace views" active={VIEWS.some((item) => item.view === view)} {...props}><MoreHorizontal size={16} /></IconButton>}>
         <MenuLabel>Project</MenuLabel>{VIEWS.map(({ view: target, label, icon: Icon }) => <MenuItem key={target} selected={view === target} icon={<Icon size={14} />} onSelect={() => setView(target)}>{label}</MenuItem>)}

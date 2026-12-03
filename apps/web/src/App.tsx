@@ -1,3 +1,4 @@
+import { preloadUsageOverview } from './components/UsageOverview';
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMingle } from './store/store';
 import { Sidebar } from './components/Sidebar';
@@ -210,6 +211,12 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void preloadUsageOverview(controller.signal).catch(() => {});
+    return () => controller.abort();
   }, []);
 
   if (!boot) return <StartupScreen />;

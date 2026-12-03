@@ -159,6 +159,12 @@ export interface ProviderUsage {
   resets: { available: number | null; grants: UsageResetGrant[]; detailsKnown: boolean; replenishesAt: string | null } | null;
   notices: string[];
 }
+/** Account quota snapshots for the local device, independent of any conversation. */
+export interface UsageOverviewRow {
+  provider: Provider;
+  usage: ProviderUsage | null;
+  refreshing: boolean;
+}
 export interface SessionUsage extends ProviderUsage {
   session: { id: string; inputTokens: number; outputTokens: number; costUsd: number | null };
 }

@@ -32,6 +32,34 @@ const apps: Array<{ cleanup(): Promise<void> }> = [];
 afterEach(async () => { while (apps.length) await apps.pop()!.cleanup(); });
 
 describe('account usage HTTP routes', () => {
+  it('returns cached provider rows immediately and coalesces an ongoing background fetch', async () => {
+    const quota = deferred<ProviderUsage>();
+    const started = deferred<void>();
+    let reads = 0;
+    class OverviewFake extends FakeProviders {
+      getAntigravityAccountUsage(): Promise<ProviderUsage> {
+        reads++;
+        started.resolve();
+        return quota.promise;
+      }
+    }
+    const app = await startTestApp({ fake: new OverviewFake(), exampleWorkspace: false }); apps.push(app);
+    try {
+      const refreshing = await app.api('POST', '/api/usage/overview/refresh', {});
+      await started.promise;
+      expect(refreshing.json.map((row: any) => row.provider)).toEqual(['codex', 'claude', 'antigravity', 'opencode']);
+      expect(refreshing.json[2]).toMatchObject({ usage: null, refreshing: true });
+      expect((await app.api('POST', '/api/usage/overview/refresh', {})).json[2].refreshing).toBe(true);
+      expect((await app.api('GET', '/api/usage/overview')).json[2].usage).toBeNull();
+      expect(reads).toBe(1);
+    } finally {
+      quota.resolve({ ...usage('codex'), provider: 'antigravity' });
+    }
+    const result = await app.api('GET', '/api/usage/overview');
+    expect(result.json[2]).toMatchObject({ usage: { provider: 'antigravity' }, refreshing: false });
+    expect(reads).toBe(1);
+  });
+
   it('reads limits without creating or running a coding session and accepts only Codex or Claude', async () => {
     class AccountFake extends FakeProviders {
       async getAccountUsage(provider: 'codex' | 'claude'): Promise<ProviderAccountUsageSnapshot> {

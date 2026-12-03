@@ -1,6 +1,6 @@
 import type {
   AddGroupAgent, AntigravityAuthState, AntigravityInstallState, Approval, AppSettings, Bootstrap, BrowserAction, BrowserConnect, BrowserDiscovery, BrowserSessionState, BrowserTab, CreateGroup, DirectoryListing, ExternalConversationDetails, ExternalConversationList, FileEntry, GitHubState, GitStatus, GroupSnapshot, ImportConversationResult, InitializeGitResult, Project, ProjectContext, ProviderCatalog, ProviderInfo,
-  RepositoryBranch, RepositoryCommit, RepositoryMutationResult, RepositoryPullRequest, RepositoryPush, RepositoryState, RunChanges, SendGroupMessage, Session, SessionUsage, ToolCall, Task, TaskStatus, WorkspaceEvent, Message, MessageContextRef, EditSessionPlan, SessionPlan, UserInputAnswers, UserQuestion, BrowserImport, BrowserImportSource, BrowserImportResult,
+  RepositoryBranch, RepositoryCommit, RepositoryMutationResult, RepositoryPullRequest, RepositoryPush, RepositoryState, RunChanges, UsageOverviewRow, SendGroupMessage, Session, SessionUsage, ToolCall, Task, TaskStatus, WorkspaceEvent, Message, MessageContextRef, EditSessionPlan, SessionPlan, UserInputAnswers, UserQuestion, BrowserImport, BrowserImportSource, BrowserImportResult,
 } from '@mingle/contracts';
 import type { DelegatedSubagent, StartSubagent } from '@mingle/contracts';
 import type { AccountState, AccountConnection, AccountPreferences, SavedAccountPreferences, AttachmentRef, NativeActionCatalog } from '@mingle/contracts';
@@ -253,6 +253,8 @@ export const api = {
   compactSession: (id: string, signal?: AbortSignal, operationId?: string) => json<ContextCompactionResult>(`/api/sessions/${encodeURIComponent(id)}/compact`, 'POST', operationId ? { operationId } : {}, signal),
   interruptCompaction: (id: string, operationId: string) => json<{ interrupted: boolean }>(`/api/sessions/${encodeURIComponent(id)}/compact/interrupt`, 'POST', { operationId }),
   sessionRecovery: (id: string, signal?: AbortSignal) => json<{ checkpoint: ApiRecoveryCheckpoint | null; failure: ApiProviderFailure | null }>(`/api/sessions/${encodeURIComponent(id)}/recovery`, 'GET', undefined, signal),
+  usageOverview: (signal?: AbortSignal) => json<UsageOverviewRow[]>('/api/usage/overview', 'GET', undefined, signal),
+  refreshUsageOverview: (signal?: AbortSignal) => json<UsageOverviewRow[]>('/api/usage/overview/refresh', 'POST', {}, signal),
   providerAccountUsage: (provider: AccountUsageProvider, refresh = false, signal?: AbortSignal) => json<ProviderAccountUsageSnapshot>(`/api/providers/${provider}/usage${refresh ? '?refresh=true' : ''}`, 'GET', undefined, signal),
   redeemProviderReset: (provider: AccountUsageProvider, input: RedeemProviderResetInput, signal?: AbortSignal) => json<ProviderResetResult>(`/api/providers/${provider}/usage/reset`, 'POST', input, signal),
   createCheckpoint: (id: string, reason: string, runId?: string) => json<ApiRecoveryCheckpoint>(`/api/sessions/${encodeURIComponent(id)}/checkpoints`, 'POST', { reason, ...(runId ? { runId } : {}) }),
