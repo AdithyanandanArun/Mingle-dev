@@ -76,7 +76,7 @@ try {
     assert.doesNotMatch(await page.getByRole('log').innerText(), /Working for/);
     const chat = page.getByRole('log');
     const progress = page.locator('.composer-surface .status-bar');
-    assert.equal(await chat.locator('.chat-live-status').innerText(), 'Long running task');
+    assert.equal(await chat.locator('.chat-live-status').innerText(), 'Running a command');
     assert.equal(await chat.locator('.chat-live-status [data-activity="command"]').count(), 2);
     assert.equal(await chat.getByRole('button', { name: /expand task checklist/i }).count(), 0);
     assert.match(await progress.innerText(), /Monitor the example task/);

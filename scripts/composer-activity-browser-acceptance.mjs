@@ -253,7 +253,9 @@ try {
     await shot('mingle-browser-activity');
     world.activeTool = { name: 'shell', category: 'command', summary: 'Checking the example cache' };
     await refresh();
-    await expectActivity('Checking the example cache', 'command');
+    await expectActivity('Running a command', 'command');
+    await u.strip.getByText('Checking the example cache', { exact: true }).waitFor();
+    assert.equal(await u.activity.getByText('Checking the example cache', { exact: true }).count(), 0);
     world.activeTool = { name: 'mcp:mingle_subagents/mingle_subagent_start', category: 'other' };
     await refresh();
     await expectActivity('Starting a subagent', 'subagent');
