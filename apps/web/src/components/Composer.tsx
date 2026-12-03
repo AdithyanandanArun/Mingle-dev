@@ -20,10 +20,8 @@ import { isSafeUndispatchedTransientFailure, providerRecoveryCopy, providerRecov
 import { reasoningEffortChoices } from '../lib/providers';
 import { WorkflowLimitsControl } from './session-workflow/SessionWorkflowPanel';
 import { PendingQuestions } from './composer/PendingQuestions';
-import { SessionProgress } from './session-workflow/SessionProgress';
 import { memoryApi } from './project-memory/memory-api';
 import { clearDraftIfMatches, loadDraft, saveDraft } from '../lib/conversationPersistence';
-import type { StatusBarState } from './status-bar/deriveStatusBarState';
 import { QueuedMessages } from './composer/QueuedMessages';
 import {
   appendContextReference, ContextReferenceChips, EMPTY_CONTEXT_REFS, FileContextPicker,
@@ -37,7 +35,7 @@ const localCommandNames = ['new', 'stop', 'settings', 'model', 'effort', 'permis
 const reservedCommands = new Set(localCommandNames);
 const EMPTY_RUNS: import('@mingle/contracts').SessionRun[] = [];
 
-export function Composer({ session, progressState, helperCount = 0 }: { session: Session; progressState?: StatusBarState | null; helperCount?: number }) {
+export function Composer({ session }: { session: Session }) {
   const draft = useMingle((s) => s.drafts[session.id] ?? '');
   const draftHydrated = useRef(new Set<string>());
   useLayoutEffect(() => {
@@ -566,7 +564,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
         {recoveryKind === 'context' ? <><button type="button" className="link-btn" onClick={startCompactionDraft}>Prepare /compact</button>{' '}</> : null}
         <button type="button" className="link-btn" onClick={focusRunReview}>Review this run</button>{' '}
         {pendingQuestion || pendingApproval ? <><button type="button" className="link-btn" onClick={focusPendingBoundary}>Go to {pendingQuestion ? 'the question' : 'the approval'}</button>{' '}</> : null}
-        {workflow?.state === 'paused' ? <span> Use the goal controls above to review its pause reason and resume only within the shown limits.</span> : null}
+        {workflow?.state === 'paused' ? <span> Use the goal controls in the conversation to review its pause reason and resume only within the shown limits.</span> : null}
         {automaticRetryPending ? <span> An automatic retry is pending for this generated goal turn, within the same provider, model and goal budget.</span>
           : !retrySafetyProven ? <span> The stored evidence does not prove a safe retry. Inspect its run review and worktree before continuing; this turn will not be replayed automatically.</span>
             : <span> The provider recorded this request as undispatched. It will not be replayed automatically outside an eligible generated goal turn.</span>}
@@ -577,7 +575,6 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
       </div> : null}
       <div className="composer-surface">
       <PendingQuestions questions={pendingQuestions} />
-      <SessionProgress session={session} workflow={workflow} state={progressState} helperCount={helperCount} onStop={() => void stop()} />
       <div className={cx('composer', blocker && 'is-blocked')}>
         <label htmlFor={`composer-${session.id}`} className="sr-only">Message {session.name}</label>
         <ContextReferenceChips refs={contextRefs} disabled={sending || updating} onRemove={(index) => useMingle.getState().setContextDraft(session.id, contextRefs.filter((_, i) => i !== index))} />

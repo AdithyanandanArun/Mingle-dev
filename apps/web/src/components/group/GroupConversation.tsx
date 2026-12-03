@@ -325,6 +325,7 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
           })}
           <GroupResultSummary snapshot={snapshot} sessions={sessions} messages={messages} runs={allRuns} tasks={tasks} approvals={approvals ?? []} />
           <GroupRemoteActivity key={snapshot.group.id} groupId={snapshot.group.id} />
+          {statusBarState ? <StatusBar state={statusBarState} onStop={() => stopGroup(snapshot)} /> : null}
         </div>
       </div>
       {away && !boardView ? (
@@ -334,7 +335,6 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
       ) : null}
       </div>
       <div className="group-composer-dock" data-floating-browser-clear>
-        {statusBarState ? <div className="composer-wrap group-status-wrap"><StatusBar state={statusBarState} onStop={() => stopGroup(snapshot)} /></div> : null}
         <GroupComposer key={snapshot.group.id} snapshot={snapshot} anchor={anchor} pendingInput={<PendingQuestions questions={pendingQuestions} speakers={bySession} />} onOpenMembers={() => useMingle.getState().setGroupMembersOpen(snapshot.group.id)} footer={<GitBar project={project} session={anchor} />} />
       </div>
       </section>

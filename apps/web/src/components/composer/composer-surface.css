@@ -1,4 +1,4 @@
-/* One outline owns the activity dock and input, including their shared focus state. */
+/* The input and its controls share an outline. */
 .composer-surface {
   min-width: 0;
   border: 1px solid var(--line);
@@ -18,40 +18,25 @@
   background: transparent;
   box-shadow: none;
 }
-.composer-activity {
+.chat-activity {
   display: grid;
   grid-template-rows: 1fr;
   min-width: 0;
   overflow: hidden;
-  border-radius: 19px 19px 0 0;
-  animation: composer-activity-enter 180ms var(--ease-out, ease-out) both;
+  animation: chat-activity-enter 180ms var(--ease-out, ease-out) both;
 }
-.composer-activity.is-closing { pointer-events: none; animation: composer-activity-exit 180ms var(--ease-out, ease-out) both; }
-.composer-activity__inner { min-height: 0; min-width: 0; overflow: hidden; }
-.composer-activity__inner > :last-child { border-bottom: 1px solid var(--line-soft); }
-.composer-surface .status-bar, .composer-surface .session-workflow--compact {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  animation: none;
-}
-.composer-surface .status-bar__task-count { margin-left: auto; }
-.composer-surface .status-bar__toggle:focus-visible, .composer-surface .status-bar__stop:focus-visible {
-  outline: 1px solid var(--fg-3);
-  outline-offset: -4px;
-  border-radius: 8px;
-}
-.composer-surface .session-workflow__body { max-height: min(300px, 42dvh); overflow-y: auto; overscroll-behavior: contain; }
-@keyframes composer-activity-enter {
+.chat-activity.is-closing { pointer-events: none; animation: chat-activity-exit 180ms var(--ease-out, ease-out) both; }
+.chat-activity__inner { min-height: 0; min-width: 0; overflow: hidden; }
+.chat-activity .status-bar, .chat-activity .session-workflow--compact { margin: 0; }
+@keyframes chat-activity-enter {
   from { grid-template-rows: 0fr; opacity: 0; transform: translateY(5px); }
   to { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
 }
-@keyframes composer-activity-exit {
+@keyframes chat-activity-exit {
   from { grid-template-rows: 1fr; opacity: 1; }
   to { grid-template-rows: 0fr; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .composer-activity, .composer-activity.is-closing { animation: none; }
+  .chat-activity, .chat-activity.is-closing { animation: none; }
   .composer-surface { transition: none; }
 }

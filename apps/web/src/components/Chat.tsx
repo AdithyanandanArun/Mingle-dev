@@ -1,3 +1,4 @@
+import { SessionProgress } from './session-workflow/SessionProgress';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, FolderPlus } from 'lucide-react';
@@ -343,6 +344,8 @@ function SingleSessionPane() {
           <TranscriptList layout={transcript!.layout} sessionId={session.id} provider={session.provider} onOpenSubagent={setSelectedSubagentId} onGrow={pinToBottom} />
           {session.error && session.status === 'error' ? <div className="chat__error" role="alert"><strong>Session error</strong><span>{session.error}</span></div> : null}
           {pending.map((a) => <ApprovalCard key={a.id} approval={a} />)}
+          <SessionProgress key={session.id} session={session} state={statusBarState}
+            helperCount={subagents.filter((item) => item.status === 'running').length + delegatedSubagents.filter((item) => item.status === 'running').length} />
         </div>
       </div>
       {readerNotice ? <p className="chat__reader-notice" role="status">The saved reading position is outside the loaded history.{history.hasMore ? <> <button type="button" onClick={loadOlderMessages}>Load older messages</button> to look for it.</> : ' It is not available in this session history.'}</p> : null}
@@ -352,8 +355,7 @@ function SingleSessionPane() {
         </button>
       ) : null}
       </div>
-      <Composer key={session.id} session={session} progressState={statusBarState}
-        helperCount={subagents.filter((item) => item.status === 'running').length + delegatedSubagents.filter((item) => item.status === 'running').length} />
+      <Composer key={session.id} session={session} />
       </>}
     </div>
   );
