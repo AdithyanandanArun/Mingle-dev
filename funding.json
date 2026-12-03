@@ -1,0 +1,50 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.0.json",
+  "entity": {
+    "type": "individual",
+    "role": "maintainer",
+    "name": "Adithyan Arun",
+    "email": "adithyanandan.aavani@gmail.com",
+    "description": "I maintain Mingle, an open-source developer tool built in India.",
+    "webpageUrl": {
+      "url": "https://github.com/AdithyanandanArun/Mingle-dev"
+    }
+  },
+  "projects": [
+    {
+      "guid": "mingle-dev",
+      "name": "Mingle",
+      "description": "Mingle is an MIT-licensed desktop workspace for AI-assisted development. The released app runs tools such as Codex and Claude Code in isolated sessions and supports a shared project workspace while keeping provider accounts separate. The proposed extension brings task handoffs to developers who want to stay in their own terminals rather than move into the desktop app.",
+      "webpageUrl": {
+        "url": "https://github.com/AdithyanandanArun/Mingle-dev"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/AdithyanandanArun/Mingle-dev"
+      },
+      "licenses": [
+        "spdx:MIT"
+      ],
+      "tags": [
+        "developer-tools",
+        "cli",
+        "mcp",
+        "collaboration"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [],
+    "plans": [
+      {
+        "guid": "mingle-open-cli",
+        "status": "active",
+        "name": "Mingle open-source CLI/MCP pilot",
+        "description": "We request ₹90,000 for three months: ₹75,000 for maintainer time, ₹10,000 for test and relay infrastructure, and ₹5,000 for release and compatibility testing. Month 1: release an MIT-licensed CLI/MCP prototype that lets two developers on separate machines hand off one task from Codex to Claude Code in a shared Git project. The recipient resumes from the branch and selected context using their own provider account; automated checks verify that revoked access stops new handoffs. Month 2: publish a sample repository, a clean-machine walkthrough for two developers and a short demo covering setup and what is shared. Month 3: pilot with a target of three volunteer pairs, measure first successful handoff and setup friction, and publish anonymized findings and a prioritized fix list.",
+        "amount": 90000,
+        "currency": "INR",
+        "frequency": "one-time",
+        "channels": []
+      }
+    ]
+  }
+}
