@@ -10,7 +10,7 @@ import {
 import { Markdown } from '../Markdown';
 import { Button, EmptyState } from '../ui';
 import { ApprovalCard, LegacyToolGroup, MessageRow, SessionPlanCard, SpeakerLabel } from '../ConversationParts';
-import { RunActivity } from '../RunActivity';
+import { RunActivity, useRunActivityDock } from '../RunActivity';
 import { RunChanges } from '../RunChanges';
 import { GitBar } from '../git/GitBar';
 import { GroupComposer } from './GroupComposer';
@@ -201,6 +201,7 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
     session: coordinatorSession, runs: coordinatorRuns, toolCalls: coordinatorCalls, tasks, events: allEvents,
     approvals: approvals ?? [], questions: allQuestions, waitingAgents, responding: coordinatorResponding,
   }) : null, [coordinatorSession, coordinatorRuns, coordinatorCalls, tasks, allEvents, approvals, allQuestions, waitingAgents, coordinatorResponding]);
+  const { dockedRun, onOpenChange } = useRunActivityDock(coordinatorRuns, statusBarState?.activeRunId, coordinatorSession?.id);
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -236,6 +237,7 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
       return;
     }
     if (item.type === 'activity') {
+      if (item.run.id === dockedRun?.id) return;
       const who = bySession.get(item.run.sessionId);
       const session = sessions.find(candidate => candidate.id === item.run.sessionId);
       rendered.push(<div key={item.key} className="group-run">
@@ -324,7 +326,9 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
           })}
           <GroupResultSummary snapshot={snapshot} sessions={sessions} messages={messages} runs={allRuns} tasks={tasks} approvals={approvals ?? []} />
           <GroupRemoteActivity key={snapshot.group.id} groupId={snapshot.group.id} />
-          <LiveRunStatus state={statusBarState} />
+          {dockedRun ? <RunActivity key={dockedRun.id} run={dockedRun} initialCalls={calls.get(dockedRun.id) ?? NO_CALLS}
+            onOpenChange={onOpenChange} liveStatus={statusBarState?.activeRunId === dockedRun.id ? <LiveRunStatus state={statusBarState} /> : undefined} /> : null}
+          {!statusBarState?.activeRunId || !dockedRun ? <LiveRunStatus state={statusBarState} /> : null}
         </div>
       </div>
       {away && !boardView ? (

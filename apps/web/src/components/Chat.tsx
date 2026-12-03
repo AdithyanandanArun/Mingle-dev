@@ -21,6 +21,7 @@ import { SubagentRail, type SubagentHistorySection } from './subagents/SubagentR
 import { useSubagentDisclosure } from './subagents/subagentDisclosure';
 import { deriveStatusBarState } from './status-bar/deriveStatusBarState';
 import { LiveRunStatus } from './status-bar/StatusBar';
+import { RunActivity, useRunActivityDock } from './RunActivity';
 import { api, errorMessage } from '../lib/api';
 import { useSessionHistory } from '../lib/sessionHistoryHooks';
 import { captureReaderAnchor, restoreReaderAnchor, type ReaderAnchor } from '../lib/readerAnchor';
@@ -102,6 +103,8 @@ function SingleSessionPane() {
     session, runs, toolCalls: sessionToolCalls, tasks: allTasks, events: allEvents, approvals: allApprovals, questions: allQuestions,
     delegatedSubagents, responding: streamIds.length > 0,
   }) : null, [session, runs, sessionToolCalls, allTasks, allEvents, allApprovals, allQuestions, delegatedSubagents, streamIds.length]);
+  const { dockedRun, onOpenChange } = useRunActivityDock(runs, statusBarState?.activeRunId, sessionId);
+  const dockedBlock = dockedRun ? transcript?.layout.blocks.get(dockedRun.id) : undefined;
   const hasConversation = useMemo(() => messages.some((message) => message.role === 'user' || message.role === 'assistant'), [messages]);
   const { openDialog } = useMingle.getState();
   const creatingSession = useMingle((s) => s.creatingSession);
@@ -341,10 +344,12 @@ function SingleSessionPane() {
       >
         <div className="chat__inner chat__inner--history" ref={observeColumn}>
           {hasConversation ? <SessionHistoryControl history={history} onLoad={loadOlderMessages} /> : null}
-          <TranscriptList layout={transcript!.layout} sessionId={session.id} provider={session.provider} onOpenSubagent={setSelectedSubagentId} onGrow={pinToBottom} />
+          <TranscriptList layout={transcript!.layout} sessionId={session.id} provider={session.provider} onOpenSubagent={setSelectedSubagentId} onGrow={pinToBottom} dockedRunId={dockedBlock?.run.id} />
           {session.error && session.status === 'error' ? <div className="chat__error" role="alert"><strong>Session error</strong><span>{session.error}</span></div> : null}
           {pending.map((a) => <ApprovalCard key={a.id} approval={a} />)}
-          <LiveRunStatus state={statusBarState} />
+          {dockedBlock ? <RunActivity key={dockedBlock.run.id} run={dockedBlock.run} initialCalls={dockedBlock.calls}
+            onOpenChange={onOpenChange} liveStatus={statusBarState?.activeRunId === dockedBlock.run.id ? <LiveRunStatus state={statusBarState} /> : undefined} /> : null}
+          {!statusBarState?.activeRunId || !dockedBlock ? <LiveRunStatus state={statusBarState} /> : null}
         </div>
       </div>
       {readerNotice ? <p className="chat__reader-notice" role="status">The saved reading position is outside the loaded history.{history.hasMore ? <> <button type="button" onClick={loadOlderMessages}>Load older messages</button> to look for it.</> : ' It is not available in this session history.'}</p> : null}
