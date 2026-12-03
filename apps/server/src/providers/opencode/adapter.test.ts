@@ -11,18 +11,18 @@ import { makeRun, text } from '../testing/helpers.js';
 const TOKEN = 'synthetic-progress-capability-token';
 const boxes: string[] = [];
 
-async function fakeExecutable(directory: string): Promise<string> {
+async function fakeExecutable(directory: string, version = '1.19.3'): Promise<string> {
   const path = join(directory, 'opencode-fixture.mjs');
-  await writeFile(path, `#!${process.execPath}\nif (process.argv[2] === '--version') process.stdout.write('opencode 1.19.3\\n');\n`, { mode: 0o700 });
+  await writeFile(path, `#!${process.execPath}\nif (process.argv[2] === '--version') process.stdout.write('opencode ${version}\\n');\n`, { mode: 0o700 });
   await chmod(path, 0o700);
   return path;
 }
 
-function connectionFor(http: boolean, taskEvents = false, stopReason = 'end_turn'): NonNullable<FakeChildOptions['onMessage']> {
+function connectionFor(http: boolean, taskEvents = false, stopReason = 'end_turn', version = '1.19.3'): NonNullable<FakeChildOptions['onMessage']> {
   return (message: Json, child: FakeChild) => {
     switch (message.method) {
       case 'initialize':
-        child.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: { name: 'opencode', version: '1.19.3' }, agentCapabilities: { mcpCapabilities: { http } } } });
+        child.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: { name: 'opencode', version }, agentCapabilities: { mcpCapabilities: { http } } } });
         break;
       case 'session/new':
         child.send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'ses_parent12345678', configOptions: [{ id: 'model', category: 'model', currentValue: 'opencode/fixture', options: [{ value: 'opencode/fixture' }] }] } });
@@ -60,14 +60,14 @@ function connectionFor(http: boolean, taskEvents = false, stopReason = 'end_turn
   };
 }
 
-async function runOpenCode(input: { http: boolean; taskEvents?: boolean; stopReason?: string }) {
+async function runOpenCode(input: { http: boolean; taskEvents?: boolean; stopReason?: string; version?: string }) {
   const directory = await mkdtemp(join(tmpdir(), 'mingle-opencode-adapter-test-'));
   boxes.push(directory);
-  const executable = await fakeExecutable(directory);
+  const executable = await fakeExecutable(directory, input.version);
   const run = makeRun({ session: { provider: 'opencode', model: 'default', effort: 'none', policy: 'supervised' } });
   run.options.settings.opencodeExecutable = executable;
   run.options.progressMcp = { url: 'http://127.0.0.1:4310/api/progress/mcp', token: TOKEN };
-  const child = new FakeChild({ onMessage: connectionFor(input.http, input.taskEvents, input.stopReason) });
+  const child = new FakeChild({ onMessage: connectionFor(input.http, input.taskEvents, input.stopReason, input.version) });
   const spawned: { file: string; args: string[]; options: SpawnOptions }[] = [];
   const adapter = createOpencodeAdapter({
     env: { PATH: '/usr/bin', HOME: directory, MINGLE_DATA_DIR: directory },
@@ -84,6 +84,20 @@ afterEach(async () => {
 });
 
 describe('OpenCode ACP adapter', () => {
+  it('starts OpenCode 2 over stdio and translates Supervised into V2 permissions', async () => {
+    const { child, spawned } = await runOpenCode({ http: true, version: '2.0.0' });
+    expect(spawned[0]?.args).toEqual(['acp']);
+    const env = spawned[0]?.options.env;
+    expect(env?.OPENCODE_SERVER_PASSWORD).toBeUndefined();
+    expect(env?.OPENCODE_PERMISSION).toBeUndefined();
+    expect(JSON.parse(env!.OPENCODE_CONFIG_CONTENT!)).toMatchObject({ update: 'disable', permissions: expect.arrayContaining([
+      { action: '*', resource: '*', effect: 'ask' },
+      { action: 'edit', resource: '*', effect: 'ask' },
+      { action: 'external_directory', resource: '*', effect: 'ask' },
+    ]) });
+    expect(child.requestsFor('session/prompt')).toHaveLength(1);
+  });
+
   it('reports a refusal as a distinct failure instead of a completed turn', async () => {
     await expect(runOpenCode({ http: true, stopReason: 'refusal' })).rejects.toMatchObject({ code: 'refusal' });
   });

@@ -8,7 +8,7 @@ import {
   NATIVE_EFFORT, NATIVE_VARIANT_DEFAULT, OPENCODE_DEFAULT_MODEL, OPENCODE_POLICIES, choices, configuration, currentValue, nativeEfforts, object, parseNativeCommands,
 } from './metadata.js';
 import {
-  SESSION_ID, closeOpencode, environmentSecrets, opencodeEnvironment, resolveOpencode, safeOpencodeError, safeOpencodeText, startOpencode, summarizeOpencodeSession,
+  SESSION_ID, closeOpencode, environmentSecrets, opencodeEnvironment, resolveOpencode, safeOpencodeError, safeOpencodeText, startOpencode, summarizeOpencodeSession, usesPrivateOpenCodeServer,
   type OpencodeRuntime, type OpencodeSpawn,
 } from './runtime.js';
 import { acpPrompt, acpPromptCapabilities, invocationText } from '../attachments.js';
@@ -72,7 +72,7 @@ export function createOpencodeAdapter(deps: OpencodeAdapterDeps = {}): AgentAdap
     const env = deps.env ?? process.env;
     const resolved = await resolveOpencode(options.settings, env);
     if (!resolved.ok) throw new ProviderError(resolved.reason, { code: 'executable_unavailable' });
-    await new OpencodeRun(options, env, resolved.executable.path, deps).execute();
+    await new OpencodeRun(options, env, resolved.executable.path, resolved.executable.version, deps).execute();
   }, async compact({ session, settings, signal }): Promise<ContextCompactionResult> {
     const startedAt = new Date().toISOString();
     const result = (status: ContextCompactionResult['status'], message: string, error: string | null): ContextCompactionResult => ({
@@ -86,7 +86,7 @@ export function createOpencodeAdapter(deps: OpencodeAdapterDeps = {}): AgentAdap
     if (!resolved.ok) return result('failed', resolved.reason, resolved.reason);
     const options: RunOptions = { session, prompt: '', settings, signal, onEvent: () => undefined, requestApproval: async () => false };
     try {
-      await new OpencodeRun(options, env, resolved.executable.path, deps).execute('compact');
+      await new OpencodeRun(options, env, resolved.executable.path, resolved.executable.version, deps).execute('compact');
       return result('completed', 'OpenCode compacted the native conversation.', null);
     } catch (error) {
       if (error instanceof ProviderError && error.code === 'compaction_unsupported') return result('unsupported', error.message, null);
@@ -106,6 +106,8 @@ class OpencodeRun {
   /** Native variant that was explicitly applied (`default` for Native default); null when the model has no effort selector. */
   private expectedEffort: string | null = null;
   private commands: ReturnType<typeof parseNativeCommands> = [];
+  private commandsArrived?: () => void;
+  private compactionStatus: string | undefined;
   private promptPromise: Promise<unknown> | null = null;
   private readonly tools = new Map<string, ToolActivity>();
   private readonly agentLaunches = new Set<string>();
@@ -118,7 +120,7 @@ class OpencodeRun {
   private readonly secrets: (string | undefined)[];
   private readonly onAbort = (): void => { this.cancelNative(); this.rejectInterrupted(abortError()); };
 
-  constructor(private readonly options: RunOptions, private readonly env: NodeJS.ProcessEnv, private readonly executable: string, private readonly deps: OpencodeAdapterDeps) {
+  constructor(private readonly options: RunOptions, private readonly env: NodeJS.ProcessEnv, private readonly executable: string, private readonly version: string, private readonly deps: OpencodeAdapterDeps) {
     this.signal = AbortSignal.any([options.signal, this.cancellation.signal]);
     this.interrupted.catch(() => undefined);
     this.secrets = [options.browserMcp?.token, options.teamMcp?.token, options.progressMcp?.token, options.subagentMcp?.token, options.memoryMcp?.token, ...environmentSecrets(env)];
@@ -149,11 +151,11 @@ class OpencodeRun {
     try {
       if (this.signal.aborted) throw abortError();
       const rules = permissionRules(session.policy, { browser: Boolean(browserMcp), team: Boolean(teamMcp), progress: Boolean(progressMcp), subagents:Boolean(subagentMcp), memory: Boolean(memoryMcp) }, this.options.intent);
-      const childEnv = opencodeEnvironment(this.env, rules ?? undefined);
+      const childEnv = opencodeEnvironment(this.env, rules ?? undefined, this.version);
       // The generated server password must never reach persisted tool output, even if a tool prints its environment.
       this.secrets.push(...environmentSecrets(childEnv));
       this.runtime = await startOpencode(this.executable, {
-        env: childEnv, cwd: session.worktreePath, timeoutMs: this.deps.timeoutMs ?? 20_000, signal: this.signal,
+        env: childEnv, version: this.version, cwd: session.worktreePath, timeoutMs: this.deps.timeoutMs ?? 20_000, signal: this.signal,
         ...(this.deps.spawn ? { spawn: this.deps.spawn } : {}), secrets: this.secrets,
         notification: (method, params) => this.onNotification(method, params), request: (method, params) => this.onRequest(method, params),
       });
@@ -194,6 +196,19 @@ class OpencodeRun {
       if (mode && mode !== 'build') this.info(`OpenCode is using its "${mode}" agent mode from your OpenCode configuration.`);
       if (this.options.settings.autoCompactPercent != null) this.info('Mingle’s automatic compaction threshold is not exposed by OpenCode ACP. OpenCode’s native compaction remains in effect.');
       if (operation === 'compact') {
+        if (usesPrivateOpenCodeServer(this.runtime.version)) {
+          if (!this.commands.length) {
+            await this.race(new Promise<void>((resolve) => {
+              const timer = setTimeout(resolve, 1500);
+              this.commandsArrived = () => { clearTimeout(timer); resolve(); };
+            }));
+          }
+          if (!this.commands.some((command) => command.name === 'compact')) throw new ProviderError('OpenCode did not advertise native compaction.', { code: 'compaction_unsupported' });
+          this.phase = 'compact';
+          const result = object(await this.race(conn.request('session/prompt', { sessionId: this.sessionId, prompt: [{ type: 'text', text: '/compact' }] }, PROMPT_TIMEOUT)));
+          if (result.stopReason !== 'end_turn' || this.compactionStatus !== 'completed') throw new ProviderError('OpenCode did not confirm completed compaction.', { code: 'compaction_unconfirmed' });
+          return;
+        }
         if (!this.sessionId || !this.expectedModel) throw new ProviderError('OpenCode did not confirm the selected native session/model.', { code: 'protocol_error' });
         const slash = this.expectedModel.indexOf('/');
         if (slash <= 0 || slash === this.expectedModel.length - 1) throw new ProviderError('OpenCode did not report a provider/model pair required for native summarization.', { code: 'compaction_unsupported' });
@@ -230,7 +245,8 @@ class OpencodeRun {
       }
       const detail = safeOpencodeError(error, this.secrets);
       const authShaped = error instanceof AcpRpcError && error.code === -32000 || /unauthori[sz]ed|\b401\b|api[ _-]?key|authenticat|not logged in|no credentials/i.test(detail);
-      throw new ProviderError(`OpenCode ACP: ${detail}${authShaped ? ' Check the provider sign-in with `opencode providers login` in a terminal; OpenCode owns its credentials and Mingle does not manage them.' : ''}`, {
+      const login = usesPrivateOpenCodeServer(this.version) ? 'opencode auth login' : 'opencode providers login';
+      throw new ProviderError(`OpenCode ACP: ${detail}${authShaped ? ` Check the provider sign-in with ${login} in a terminal.` : ''}`, {
         code: error instanceof ProviderError ? error.code : authShaped ? 'authentication_required' : 'opencode_failed', cause: error,
       });
     } finally {
@@ -371,7 +387,11 @@ class OpencodeRun {
       if (mappedParent && this.phase === 'prompt' && !this.signal.aborted) this.subagentUpdate(mappedParent, sessionId, update);
       return;
     }
-    if (kind === 'available_commands_update' && Array.isArray(update.availableCommands)) { this.commands = parseNativeCommands(update.availableCommands); return; }
+    if (kind === 'available_commands_update' && Array.isArray(update.availableCommands)) { this.commands = parseNativeCommands(update.availableCommands); this.commandsArrived?.(); return; }
+    if (this.phase === 'compact' && kind === 'session_info_update') {
+      const status = object(object(update._meta)['opencode/compaction']).status;
+      if (typeof status === 'string') this.compactionStatus = status;
+    }
     if (this.phase !== 'prompt' || this.signal.aborted) return; // In particular, suppress native history replay while loading.
     if (kind === 'agent_message_chunk' && object(update.content).type === 'text' && typeof object(update.content).text === 'string') this.emit({ type: 'text', text: String(object(update.content).text) });
     else if (kind === 'tool_call' || kind === 'tool_call_update') this.tool(update);

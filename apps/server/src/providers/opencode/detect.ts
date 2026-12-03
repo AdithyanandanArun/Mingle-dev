@@ -2,7 +2,7 @@ import type { AppSettings, ProviderInfo } from '@mingle/contracts';
 import { ProviderError, errorMessage } from '../common.js';
 import type { ProbeFn } from '../process.js';
 import { OPENCODE_DEFAULT_MODEL, OPENCODE_POLICIES, defaultModelEntry, parseNativeCommands, providerIds, readModels, object, type OpencodeMetadata } from './metadata.js';
-import { resolveOpencode, safeOpencodeError, withProbeSession, type OpencodeSpawn } from './runtime.js';
+import { resolveOpencode, safeOpencodeError, usesPrivateOpenCodeServer, withProbeSession, type OpencodeSpawn } from './runtime.js';
 import { acpPromptCapabilities } from '../attachments.js';
 
 export interface OpencodeDetectDeps { env?: NodeJS.ProcessEnv; home?: string; probe?: ProbeFn; spawn?: OpencodeSpawn }
@@ -25,7 +25,7 @@ export async function detectOpencode(settings: AppSettings, deps: OpencodeDetect
   // Embedded and test callers that inject only discovery dependencies never launch a real provider.
   if (!deps.spawn && (deps.probe || deps.env || deps.home)) return info({ ...base, reason: 'OpenCode ACP was not probed because provider dependencies were injected.' });
   try {
-    const metadata = await withProbeSession(path, { env, ...(deps.spawn ? { spawn: deps.spawn } : {}), timeoutMs: 40_000 }, async (session) => {
+    const metadata = await withProbeSession(path, { env, version, ...(deps.spawn ? { spawn: deps.spawn } : {}), timeoutMs: 40_000 }, async (session) => {
       const models = await readModels(session.runtime.conn, session.sessionId, session.selected);
       const commands = parseNativeCommands(await session.commands());
       const mcp = object(session.runtime.capabilities.mcpCapabilities);
@@ -37,7 +37,8 @@ export async function detectOpencode(settings: AppSettings, deps: OpencodeDetect
     });
     const count = metadata.models.filter((model) => model.id !== OPENCODE_DEFAULT_MODEL).length;
     if (count === 0) {
-      return info({ ...base, version: metadata.version || version, promptCapabilities: metadata.promptCapabilities, reason: `OpenCode ${metadata.version || version} started but reported no models. Run \`"${path}" providers login\` in a terminal, or configure a provider in OpenCode, then Re-check.` });
+      const login = usesPrivateOpenCodeServer(version) ? 'auth login' : 'providers login';
+      return info({ ...base, version: metadata.version || version, promptCapabilities: metadata.promptCapabilities, reason: `OpenCode ${metadata.version || version} started but reported no models. Run \`"${path}" ${login}\` in a terminal, or configure a provider in OpenCode, then Re-check.` });
     }
     const notes = [
       `OpenCode ${metadata.version || version} reported ${count} model${count === 1 ? '' : 's'} from ${metadata.providers.join(', ') || 'its configured providers'}.`,

@@ -16,11 +16,15 @@ const REQUEST_TIMEOUT_MS = 4_000;
 const PROCESS_TIMEOUT_MS = 5 * 60_000;
 const MAX_BODY = 64 * 1024;
 const PINNED_RUNTIME_MESSAGE = 'Antigravity is managed by Mingle at a checksum-pinned ACP version. Update Mingle to change that approved runtime.';
+const OPENCODE_V2 = { package: '@opencode/cli', label: 'npm registry (@opencode/cli)' };
 const NPM_SOURCES: Partial<Record<Provider, { package: string; label: string }>> = {
   claude: { package: '@anthropic-ai/claude-code', label: 'npm registry (@anthropic-ai/claude-code, latest channel)' },
   codex: { package: '@openai/codex', label: 'npm registry (@openai/codex)' },
   opencode: { package: 'opencode-ai', label: 'npm registry (opencode-ai)' },
 };
+function npmSource(provider: Provider, version: string | null | undefined) {
+  return provider === 'opencode' && Number(version?.split('.')[0]) >= 2 ? OPENCODE_V2 : NPM_SOURCES[provider];
+}
 type FetchLike = typeof fetch;
 type SpawnLike = typeof nodeSpawn;
 
@@ -135,13 +139,13 @@ export class ProviderUpdateService {
     if (sameInstall && persisted.method === 'native' && methodFor(persisted.provider, diagnostic?.executable ?? null, diagnostic?.version ?? null, configured) === 'native') return { ...row, method: 'native' };
     const lineage = this.managedLineage(diagnostic);
     if (lineage.managedExecutable) return { ...row, ...lineage, method: process.platform === 'win32' ? 'unsupported' : 'managed',
-      installationDescription: this.installationDescription(persisted.provider) };
+      installationDescription: this.installationDescription(persisted.provider, row.latestVersion) };
     const managed = Boolean(process.platform !== 'win32' && NPM_SOURCES[persisted.provider] && diagnostic?.version && diagnostic.executable
       && !diagnostic.version.includes('-') && !diagnostic.version.includes('+'));
     const withoutStaleLineage = { ...row };
     delete withoutStaleLineage.managedExecutable;
     delete withoutStaleLineage.previousExecutable;
-    return { ...withoutStaleLineage, method: managed ? 'managed' : 'unsupported', ...(managed ? { installationDescription: this.installationDescription(persisted.provider) } : {}) };
+    return { ...withoutStaleLineage, method: managed ? 'managed' : 'unsupported', ...(managed ? { installationDescription: this.installationDescription(persisted.provider, row.latestVersion) } : {}) };
   }
 
   private recompare(info: ProviderUpdateInfo, diagnostic?: ProviderInfo): ProviderUpdateInfo {
@@ -176,7 +180,7 @@ export class ProviderUpdateService {
     const provider = diagnostic.id;
     const previous = (this.store.getProviderUpdateChecks() as Record<string, ProviderUpdateInfo>)[provider];
     if (!force && previous?.status !== 'error' && previous?.checkedAt && previous.installedVersion === diagnostic.version
-      && (!NPM_SOURCES[provider] || previous.checkedExecutable === diagnostic.executable) && this.now() - Date.parse(previous.checkedAt) < CACHE_MS) return { ...this.recompare(previous, diagnostic), installedVersion: diagnostic.version };
+      && (!NPM_SOURCES[provider] || previous.checkedExecutable === diagnostic.executable && previous.source === npmSource(provider, diagnostic.version)?.label) && this.now() - Date.parse(previous.checkedAt) < CACHE_MS) return { ...this.recompare(previous, diagnostic), installedVersion: diagnostic.version };
     const pending = this.inflight.get(provider);
     if (pending) return pending;
     const operation = this.fetchLatest(diagnostic).then((result) => {
@@ -203,7 +207,7 @@ export class ProviderUpdateService {
     const provider = diagnostic.id;
     const lineage = this.managedLineage(diagnostic);
     const base = { ...empty(provider, diagnostic), ...lineage };
-    const registry = NPM_SOURCES[provider];
+    const registry = npmSource(provider, diagnostic.version);
     if (!registry) return { ...base, checkedAt: new Date(this.now()).toISOString() };
     if (!diagnostic.version) return { ...base, checkedAt: new Date(this.now()).toISOString(), source: registry.label, message: 'Installed CLI version is unknown; no update comparison was made.' };
     const timeout = AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), this.lifecycle.signal]);
@@ -227,15 +231,15 @@ export class ProviderUpdateService {
       return { provider, installedVersion: diagnostic.version, checkedExecutable: diagnostic.executable, instructions: this.instructions(provider), latestVersion: latest, source: registry.label, checkedAt: new Date(this.now()).toISOString(),
         status: comparison === null ? 'unknown' : comparison < 0 ? 'available' : comparison === 0 ? 'current' : 'unknown', channel: 'stable', method,
         ...lineage,
-        ...(method === 'managed' ? { installationDescription: this.installationDescription(provider) } : {}),
+        ...(method === 'managed' ? { installationDescription: this.installationDescription(provider, latest) } : {}),
         message: (comparison === null ? 'Versions could not be compared reliably.' : comparison > 0 ? 'Installed version is newer than the public stable tag; channel status is unknown.' : comparison < 0 ? 'A newer stable version is available.' : 'Installed version matches the public stable version.') };
     } catch (error) {
       return { ...base, checkedAt: new Date(this.now()).toISOString(), source: registry.label, status: 'error', message: `Could not check public version metadata: ${redactSecrets(errorMessage(error)).slice(0, 300)}` };
     }
   }
 
-  private installationDescription(provider: Provider): string {
-    const pkg = NPM_SOURCES[provider]?.package;
+  private installationDescription(provider: Provider, version: string | null): string {
+    const pkg = npmSource(provider, version)?.package;
     return pkg ? `Install ${pkg} at the checked version in Mingle's user-local versioned directory; this leaves the existing installation in place.` : '';
   }
 
@@ -262,7 +266,7 @@ export class ProviderUpdateService {
 
   private async managedExecutable(provider: Provider, version: string): Promise<string> {
     const command = packageExecutable(provider);
-    const pkg = NPM_SOURCES[provider]?.package;
+    const pkg = npmSource(provider, version)?.package;
     if (!command || !pkg || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('No verified managed package is available.');
     const target = resolve(this.managedRoot, provider, version);
     await mkdir(this.managedRoot, { recursive: true, mode: 0o700 });

@@ -18,7 +18,7 @@ export async function getOpencodeCatalog(session: Session, settings: AppSettings
     return { commands: [], skills: [], warnings: ['The session folder no longer exists, so OpenCode commands cannot be discovered.'] };
   }
   try {
-    const commands = await withProbeSession(resolved.executable.path, { env, cwd: session.worktreePath, timeoutMs: 30_000 }, async (probe) => parseNativeCommands(await probe.commands(2_500)));
+    const commands = await withProbeSession(resolved.executable.path, { env, version: resolved.executable.version, cwd: session.worktreePath, timeoutMs: 30_000 }, async (probe) => parseNativeCommands(await probe.commands(2_500)));
     return { commands, skills: [], warnings: [SKILL_NOTICE, UNSUPPORTED_NOTICE, ...(commands.length ? [] : ['OpenCode reported no commands for this folder.'])] };
   } catch (error) {
     return { commands: [], skills: [], warnings: [`OpenCode command discovery failed: ${safeOpencodeError(error)}`, UNSUPPORTED_NOTICE] };

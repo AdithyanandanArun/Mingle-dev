@@ -32,12 +32,27 @@ export function environmentSecrets(env: NodeJS.ProcessEnv): string[] {
   return Object.entries(env).flatMap(([key, value]) => /(API_?KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(key) && value && value.length >= 8 ? [value] : []);
 }
 
-/**
- * Child environment. The auto-update check is disabled so a Mingle run never replaces the executable, and the loopback HTTP server
- * that `opencode acp` starts gets a random password so no other local process can drive the conversation. Both stay out of argv.
- */
-export function opencodeEnvironment(base: NodeJS.ProcessEnv, permission?: Record<string, unknown>): Record<string, string> {
-  return cleanEnv(base, ['OPENCODE_PERMISSION', 'MINGLE_TEAM_MCP_TOKEN', 'MINGLE_BROWSER_MCP_TOKEN', 'MINGLE_PROGRESS_MCP_TOKEN', 'MINGLE_MEMORY_MCP_TOKEN', 'RELAY_TEAM_MCP_TOKEN', 'RELAY_BROWSER_MCP_TOKEN', 'RELAY_PROGRESS_MCP_TOKEN'], {
+export function usesPrivateOpenCodeServer(version: string): boolean {
+  return Number(/^v?(\d+)\./.exec(version)?.[1]) >= 2;
+}
+
+/** Keeps OpenCode updates disabled and supplies the selected permission policy through the child environment. */
+export function opencodeEnvironment(base: NodeJS.ProcessEnv, permission?: Record<string, unknown>, version = ''): Record<string, string> {
+  const privateKeys = ['OPENCODE_PERMISSION', 'MINGLE_TEAM_MCP_TOKEN', 'MINGLE_BROWSER_MCP_TOKEN', 'MINGLE_PROGRESS_MCP_TOKEN', 'MINGLE_SUBAGENTS_MCP_TOKEN', 'MINGLE_MEMORY_MCP_TOKEN', 'RELAY_TEAM_MCP_TOKEN', 'RELAY_BROWSER_MCP_TOKEN', 'RELAY_PROGRESS_MCP_TOKEN'];
+  if (usesPrivateOpenCodeServer(version)) {
+    let inherited: unknown;
+    try { inherited = JSON.parse(base.OPENCODE_CONFIG_CONTENT || '{}'); } catch { /* Failure is reported without including provider configuration. */ }
+    if (!isRecord(inherited)) throw new Error('OpenCode inline configuration must be a JSON object.');
+    const permissions = Object.entries(permission ?? {}).flatMap(([action, rule]) =>
+      (isRecord(rule) ? Object.entries(rule) : [['*', rule]]).map(([resource, effect]) => ({ action, resource, effect })));
+    // V2 defaults to allowing external directories, including when the agent has read access.
+    if (permission && permission['*'] !== 'allow') permissions.push({ action: 'external_directory', resource: '*', effect: permission['*'] });
+    return cleanEnv(base, [...privateKeys, 'OPENCODE_SERVER_PASSWORD'], {
+      OPENCODE_DISABLE_AUTOUPDATE: '1',
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...inherited, update: 'disable', ...(permission ? { permissions } : {}) }),
+    });
+  }
+  return cleanEnv(base, privateKeys, {
     OPENCODE_DISABLE_AUTOUPDATE: '1',
     OPENCODE_SERVER_PASSWORD: randomBytes(24).toString('hex'),
     ...(permission ? { OPENCODE_PERMISSION: JSON.stringify(permission) } : {}),
@@ -58,6 +73,7 @@ export interface OpencodeRuntime {
 }
 export interface StartOptions {
   env: Record<string, string>;
+  version: string;
   cwd: string;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -105,13 +121,14 @@ export async function startOpencode(executable: string, options: StartOptions): 
   const stderr = new TextTail();
   const spawnFn: OpencodeSpawn = options.spawn ?? ((file, args, spawnOptions) => spawn(file, args, spawnOptions) as unknown as ChildLike);
   let child: ChildLike;
-  let port: number;
+  let port: number | undefined;
   let childEnv: Record<string, string>;
   try {
-    port = await freeLoopbackPort();
+    if (!usesPrivateOpenCodeServer(options.version)) port = await freeLoopbackPort();
     if (options.signal?.aborted || shuttingDown) throw abortError();
     childEnv = { ...options.env };
-    child = spawnFn(executable, ['acp', '--hostname', '127.0.0.1', '--port', String(port), '--no-mdns'], { cwd: options.cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true });
+    const args = port === undefined ? ['acp'] : ['acp', '--hostname', '127.0.0.1', '--port', String(port), '--no-mdns'];
+    child = spawnFn(executable, args, { cwd: options.cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true });
   } catch (error) {
     throw new ProviderError(`OpenCode could not be started: ${safeOpencodeError(error, secrets)}`, { code: 'spawn_failed', cause: error });
   }
@@ -143,6 +160,9 @@ export async function startOpencode(executable: string, options: StartOptions): 
     }
     runtime.capabilities = isRecord(response.agentCapabilities) ? response.agentCapabilities : {};
     runtime.version = isRecord(response.agentInfo) && typeof response.agentInfo.version === 'string' ? truncate(response.agentInfo.version, 60) : '';
+    if (runtime.version && usesPrivateOpenCodeServer(runtime.version) !== usesPrivateOpenCodeServer(options.version)) {
+      throw new ProviderError('OpenCode reported different major versions over ACP and --version.', { code: 'protocol_error' });
+    }
     return runtime;
   } catch (error) {
     await closeOpencode(runtime).catch(() => undefined);
@@ -221,7 +241,7 @@ export interface ProbeSession {
   /** Waits briefly for the native available_commands_update that follows session creation. */
   commands(waitMs?: number): Promise<unknown[]>;
 }
-export interface ProbeOptions { env?: NodeJS.ProcessEnv; cwd?: string; timeoutMs?: number; spawn?: OpencodeSpawn; signal?: AbortSignal }
+export interface ProbeOptions { version: string; env?: NodeJS.ProcessEnv; cwd?: string; timeoutMs?: number; spawn?: OpencodeSpawn; signal?: AbortSignal }
 
 let slots = 2;
 const waiting: (() => void)[] = [];
@@ -277,7 +297,7 @@ export async function withProbeSession<T>(executable: string, options: ProbeOpti
     const cwd = options.cwd ?? privateDir;
     try {
       runtime = await startOpencode(executable, {
-        env: opencodeEnvironment(baseEnv), cwd, timeoutMs: Math.min(15_000, left()), signal, killOnAbort: true, ...(options.spawn ? { spawn: options.spawn } : {}),
+        env: opencodeEnvironment(baseEnv, undefined, options.version), version: options.version, cwd, timeoutMs: Math.min(15_000, left()), signal, killOnAbort: true, ...(options.spawn ? { spawn: options.spawn } : {}),
       notification: (method, params) => {
         const update = object(object(params).update);
         if (method === 'session/update' && update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) {
@@ -311,6 +331,11 @@ export async function withProbeSession<T>(executable: string, options: ProbeOpti
     return result;
   } finally {
     try {
+      if (runtime && sessionId && usesPrivateOpenCodeServer(runtime.version)) {
+        const nativeId = sessionId;
+        sessionId = null;
+        await runtime.conn.request('session/delete', { sessionId: nativeId }, 1500).catch(() => undefined);
+      }
       if (runtime) await closeOpencode(runtime).catch(() => undefined);
       // Metadata sessions would otherwise accumulate in the user's OpenCode history. Only the ID created above is removed, and
       // the command runs in the private empty directory so no project configuration or plugin is discovered for it.
