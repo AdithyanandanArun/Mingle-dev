@@ -19,10 +19,10 @@ export function ActivityGlyph({ activity, running }: { activity: ActivityKind; r
 
 /** The transcript shows the current action as a single line. */
 export function LiveRunStatus({ state }: { state: StatusBarState | null }) {
-  if (!state?.running) return null;
-  const activity = state.live?.activity ?? state.activity ?? 'progress';
+  if (!state?.live) return null;
+  const { activity } = state.live;
   const animate = !['question', 'approval', 'waiting'].includes(activity);
-  const primary = (state.live?.primary ?? state.primary).replace(/…$/, '');
+  const primary = state.live.primary.replace(/…$/, '');
   return <div className="chat-live-status status-bar__message" aria-atomic="true">
     <ActivityGlyph activity={activity} running={animate} />
     <span className="status-bar__primary" data-activity={activity} data-running={animate} title={primary}>{primary}</span>

@@ -53,15 +53,17 @@ describe('deriveStatusBarState', () => {
     ];
     expect(deriveStatusBarState({ ...defaults, events, toolCalls })).toMatchObject({
       primary: 'Check the page', secondary: 'Testing the Example workspace · Using browser…',
+      live: { primary: 'Using browser…', activity: 'mingle-browser' },
     });
     expect(deriveStatusBarState({ ...defaults, events, toolCalls: [{ ...browser, status: 'completed' }] })).toMatchObject({
-      primary: 'Check the page', activity: 'progress',
+      primary: 'Check the page', activity: 'progress', live: { primary: 'Thinking…', activity: 'thinking' },
     });
   });
 
   it('uses a readable tool description when the agent has not posted a status', () => {
     const call = toolCall('shell', 'shell', 'command');
-    expect(deriveStatusBarState({ ...defaults, toolCalls: [{ ...call, summary: 'Checking the TypeScript build' }] })?.primary).toBe('Checking the TypeScript build');
+    expect(deriveStatusBarState({ ...defaults, toolCalls: [{ ...call, summary: 'Checking the TypeScript build' }] }))
+      .toMatchObject({ primary: 'Checking the TypeScript build', live: { primary: 'Running a command…', activity: 'command' } });
     expect(deriveStatusBarState({ ...defaults, toolCalls: [{ ...call, summary: '$ pnpm typecheck' }] })?.primary).toBe('Running a command…');
   });
 
@@ -72,7 +74,15 @@ describe('deriveStatusBarState', () => {
   });
   it('prioritizes the active run explicit status and its detail/progress', () => {
     const result = deriveStatusBarState({ ...defaults, events: [event(1, 'session.progress.status', { runId: run.id, status: { step: 'Inspecting routes', detail: 'Tracing request handling', progress: { current: 2, total: 5 } } })] });
-    expect(result).toMatchObject({ primary: 'Inspecting routes', secondary: 'Step 2 of 5 · Tracing request handling', running: true });
+    expect(result).toMatchObject({ primary: 'Inspecting routes', secondary: 'Step 2 of 5 · Tracing request handling', running: true, live: { primary: 'Thinking…', activity: 'thinking' } });
+  });
+
+  it('keeps an upcoming checklist task visible during a tool call without a title', () => {
+    const toolCalls = [toolCall('tool', 'shell', 'command')];
+    const events = [event(1, 'session.progress.plan', { steps: [{ title: 'Verify the patch', status: 'pending' }] })];
+    expect(deriveStatusBarState({ ...defaults, events, toolCalls })).toMatchObject({
+      primary: 'Verify the patch', activity: 'plan', live: { primary: 'Running a command…', activity: 'command' },
+    });
   });
 
   it('shows a durable Mingle plan checklist and its active step after the run ends', () => {

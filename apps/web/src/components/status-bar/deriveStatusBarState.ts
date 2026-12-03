@@ -168,7 +168,7 @@ function currentOperation(calls: readonly ToolCall[]) {
   return activity && newest ? { ...activity, description: operationDescription(newest) } : undefined;
 }
 
-function activeStep(steps: readonly StatusBarStep[]): { step: StatusBarStep; index: number } | undefined {
+export function activeStep(steps: readonly StatusBarStep[]): { step: StatusBarStep; index: number } | undefined {
   const index = steps.findIndex((step) => step.status === 'in_progress');
   const next = index >= 0 ? index : steps.findIndex((step) => step.status === 'pending');
   if (next >= 0) return { step: steps[next]!, index: next };
@@ -200,8 +200,11 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
   // An idle agent that is waiting on its subagents still shows the strip ("Waiting for subagent to finish").
   if (!running && !unfinished && !agents.length && !subagents.length && !pendingQuestion && !pendingApproval) return null;
 
-  let primary = input.responding ? 'Responding…' : 'Thinking…';
-  let activity: ActivityKind = input.responding ? 'response' : 'thinking';
+  const conversation = input.responding
+    ? { primary: 'Responding…', activity: 'response' as const }
+    : { primary: 'Thinking…', activity: 'thinking' as const };
+  let { primary } = conversation;
+  let activity: ActivityKind = conversation.activity;
   let secondary: string | undefined;
   if (pendingQuestion) {
     primary = 'Waiting for your answer';
@@ -213,9 +216,10 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
     primary = explicit.step;
     activity = operation?.activity ?? 'progress';
     const progress = explicit.progress ? `Step ${explicit.progress.current} of ${explicit.progress.total}` : undefined;
-    secondary = [progress, explicit.detail, operation?.description ?? operation?.label, subagents.length ? subagents.join(', ') : undefined,
+    const operationDetail = operation?.description ?? operation?.label;
+    secondary = [progress, explicit.detail, operationDetail === primary ? undefined : operationDetail, subagents.length ? subagents.join(', ') : undefined,
       agents.length ? `${agents.length} agent${agents.length === 1 ? '' : 's'} active` : undefined].filter(Boolean).join(' · ') || undefined;
-  } else if (operation && !(unfinished && steps.some((step) => step.status === 'in_progress'))) {
+  } else if (operation && (!unfinished || (operation.description && !steps.some((step) => step.status === 'in_progress')))) {
     primary = operation.description ?? operation.label;
     activity = operation.activity;
   } else if (!running && subagents.length) {
@@ -243,10 +247,17 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
     activity = 'waiting';
   }
 
-  // Keep the current action visible when the composer is showing a checklist step.
-  const live = running && activity === 'plan' ? {
-    primary: operation?.description ?? operation?.label ?? (input.responding ? 'Responding…' : 'Thinking…'),
-    activity: operation?.activity ?? (input.responding ? 'response' : 'thinking'),
-  } as const : undefined;
+  let live: StatusBarState['live'];
+  if (running) {
+    if (activity === 'question' || activity === 'approval' || activity === 'waiting') {
+      live = { primary: 'Waiting…', activity };
+    } else if (operation) {
+      live = { primary: operation.label, activity: operation.activity };
+    } else if (activity === 'subagent' || activity === 'team') {
+      live = { primary: 'Waiting…', activity };
+    } else {
+      live = conversation;
+    }
+  }
   return { primary, secondary, activity, running, steps: unfinished ? steps : [], live };
 }
