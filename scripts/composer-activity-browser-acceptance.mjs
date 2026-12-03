@@ -176,8 +176,8 @@ function ui(page) {
   const input = page.locator('textarea.composer__input').first();
   const composer = page.locator('.composer').first();
   const strip = page.locator('.status-bar').first();
-  // Everything the composer shows above its textarea: the progress strip, or the question dock that replaces it.
-  const activity = page.locator('.composer-activity, .status-bar, [data-activity-strip]').first();
+  // The live progress strip lives at the end of the transcript.
+  const activity = page.locator('.chat-activity, .status-bar, [data-activity-strip]').first();
   const rail = page.locator('.single-subagents').first();
   const toggle = rail.getByRole('button', { name: /^(Expand|Collapse) subagents$/ });
   const card = (id = QUESTION) => page.locator(`.question-card[data-question-id="${id}"]`);
@@ -392,43 +392,21 @@ try {
     assert.match(await u.strip.innerText(), /waiting|working|running|active/i);
   }));
 
-  await test('composer and strip share one outer border and focus ring', () => withPage({ setup: () => { world.nativeChild = 'running'; world.steps = [{ id: 'example-step-1', title: 'Example checklist item', status: 'in_progress' }]; } }, async ({ page, shot, ui: u }) => {
+  await test('live activity is the last item in the transcript, outside the prompt box', () => withPage({ setup: () => { world.nativeChild = 'running'; world.steps = [{ id: 'example-step-1', title: 'Example checklist item', status: 'in_progress' }]; } }, async ({ page, shot, ui: u }) => {
     await u.strip.waitFor();
-    const shell = await page.evaluate(() => {
-      const input = document.querySelector('textarea.composer__input');
-      const strip = document.querySelector('.status-bar, [data-activity-strip]');
-      const bordered = (node) => ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(getComputedStyle(node)[`border${side}Width`]) > 0 && getComputedStyle(node)[`border${side}Style`] !== 'none');
-      let common = strip.parentElement;
-      while (common && !common.contains(input)) common = common.parentElement;
-      const composer = input.closest('.composer');
+    await u.strip.evaluate((node) => Promise.all(node.closest('.chat-activity').getAnimations().map((animation) => animation.finished)));
+    const layout = await page.evaluate(() => {
+      const strip = document.querySelector('.status-bar');
+      const composer = document.querySelector('.composer-surface');
+      const activity = strip.closest('.chat-activity');
       return {
-        sameShell: common !== null && common !== input,
-        shellBordered: bordered(common),
-        stripOwnBorder: common !== strip && bordered(strip),
-        composerOwnBorder: Boolean(composer) && composer !== common && bordered(composer),
+        separate: !composer.contains(activity),
+        last: activity === document.querySelector('.chat__inner--history').lastElementChild,
+        aligned: Math.abs(strip.getBoundingClientRect().left - composer.getBoundingClientRect().left) <= 1,
       };
     });
-    assert.equal(shell.sameShell, true, 'strip and textarea have a common shell');
-    assert.equal(shell.shellBordered, true, 'the shell owns a border');
-    assert.equal(shell.stripOwnBorder, false, 'the strip draws no border of its own');
-    assert.equal(shell.composerOwnBorder, false, 'the composer draws no second border');
-    // Focus-ring styling is compared by behaviour: the shell's rendered look changes on focus, the composer's does not.
-    const ringOf = () => page.evaluate(() => {
-      const input = document.querySelector('textarea.composer__input');
-      const strip = document.querySelector('.status-bar, [data-activity-strip]');
-      let common = strip.parentElement;
-      while (common && !common.contains(input)) common = common.parentElement;
-      const look = (node) => { const s = getComputedStyle(node); return `${s.boxShadow}|${s.outlineStyle}|${s.outlineWidth}|${s.borderTopColor}`; };
-      return { shell: look(common), composer: look(input.closest('.composer')) };
-    });
-    const idle = await ringOf();
-    await u.input.focus();
-    const focused = await ringOf();
-    assert.notEqual(focused.shell, idle.shell, 'focus changes the shared shell ring');
-    assert.equal(focused.composer, idle.composer, 'focus does not give the composer a second ring');
-    await u.strip.locator('button').first().focus();
-    assert.equal((await ringOf()).shell, focused.shell, 'focus inside the strip uses the same shell ring');
-    await shot('shared-border-focus');
+    assert.deepEqual(layout, { separate: true, last: true, aligned: true });
+    await shot('live-activity-in-chat');
   }));
 
   await test('pending question docks above the composer and animates in with motion enabled', () => withPage({ reducedMotion: 'no-preference', setup: () => { world.sessionStatus = 'waiting'; world.questions = [questionRecord()]; } }, async ({ shot, ui: u }) => {

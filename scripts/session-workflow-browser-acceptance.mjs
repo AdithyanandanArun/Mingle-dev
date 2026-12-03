@@ -673,7 +673,7 @@ try {
     setup() { world.workflows = [workflow('s-a', { state: 'completed', stopReason: 'goal-complete', version: 5, counters: { turns: 4, stalls: 0 }, summary: 'The agent reports the README is updated and the example checks ran.' })]; },
   }, async ({ page, ui: u, shot }) => {
     assert.equal(await u.panel.count(), 0, 'completed goals do not keep the activity dock open');
-    assert.equal(await page.locator('.composer-activity').count(), 0);
+    assert.equal(await page.locator('.chat-activity').count(), 0);
     for (const control of [u.pause, u.stop, u.resume]) assert.equal(await control.count(), 0);
     await shot('04-completed-desktop');
   }));
