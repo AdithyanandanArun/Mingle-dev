@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import type { Provider, ProviderInfo, ProviderModel } from '@mingle/contracts';
@@ -15,6 +15,14 @@ const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),[tabindex]:not([
 export interface ModelSelection { provider: Provider; model: string }
 
 type ModelOption = ProviderModel & { isSavedUnknown: boolean };
+
+function antigravityModelFamily(model: ProviderModel): string {
+  if (model.id === 'default') return 'Native default';
+  const name = `${model.name} ${model.id}`;
+  if (/\bgemini\b/i.test(name)) return 'Gemini';
+  if (/\b(?:claude|gpt)\b/i.test(name)) return 'Claude and GPT';
+  return 'Other models';
+}
 
 function providerName(provider: ProviderInfo | undefined, id: Provider): string {
   return provider?.name ?? PROVIDER_NAMES[id];
@@ -103,9 +111,13 @@ export function ModelPicker({
 
   const matchingModels = useMemo(() => {
     const text = query.trim().toLocaleLowerCase();
-    if (!text) return modelOptions;
-    return modelOptions.filter((model) => [model.name, model.id, activeProvider?.name ?? '', ...(model.aliases ?? [])].some((term) => term.toLocaleLowerCase().includes(text)));
-  }, [activeProvider?.name, modelOptions, query]);
+    const options = activeProvider?.id === 'antigravity' ? [...modelOptions].sort((a, b) => {
+      const order = ['Native default', 'Gemini', 'Claude and GPT', 'Other models'];
+      return order.indexOf(antigravityModelFamily(a)) - order.indexOf(antigravityModelFamily(b));
+    }) : modelOptions;
+    if (!text) return options;
+    return options.filter((model) => [model.name, model.id, activeProvider?.name ?? '', ...(model.aliases ?? [])].some((term) => term.toLocaleLowerCase().includes(text)));
+  }, [activeProvider?.id, activeProvider?.name, modelOptions, query]);
   const searchable = modelOptions.length > SEARCH_LIMIT;
   const allowedProviders = catalogProviders.filter((provider) => !lockProvider || provider.id === value.provider);
   const providerIsLocked = lockProvider && activeProviderId !== value.provider;
@@ -407,10 +419,14 @@ export function ModelPicker({
           {lockProvider && catalogProviders.length > 1 ? <p className="model-picker__notice">Provider changes are locked for this conversation.</p> : null}
           {unavailableProviderReason ? <p className="model-picker__notice model-picker__notice--warn" role="status">Unavailable: {unavailableProviderReason}</p> : null}
           {modelOptions.length ? <div id={listId} className="model-picker__models" role="listbox" aria-label="Models" aria-busy={false} key={activeProvider?.id}>
-            {matchingModels.length ? matchingModels.map((model) => {
+            {matchingModels.length ? matchingModels.map((model, index) => {
               const isSelected = activeProvider?.id === value.provider && model.id === selectedModelId;
               const disabledReason = modelDisabledReason(model);
-              return <button key={model.id} type="button" role="option" data-model-id={model.id} tabIndex={model.id === activeModelId && !disabledReason ? 0 : -1}
+              const family = activeProvider?.id === 'antigravity' ? antigravityModelFamily(model) : null;
+              const firstInFamily = family && model.id !== 'default' && (!index || antigravityModelFamily(matchingModels[index - 1]!) !== family);
+              return <Fragment key={model.id}>
+                {firstInFamily ? <p className="model-picker__family" role="presentation">{family}</p> : null}
+                <button type="button" role="option" data-model-id={model.id} tabIndex={model.id === activeModelId && !disabledReason ? 0 : -1}
                 aria-selected={isSelected} aria-disabled={Boolean(disabledReason) || undefined}
                 title={disabledReason ?? (model.isSavedUnknown ? 'Saved selection; this model is not in the current provider catalog.' : undefined)}
                 className={cx('model-picker__model', isSelected && 'is-selected', model.id === activeModelId && 'is-active', disabledReason && 'is-disabled')}
@@ -420,7 +436,7 @@ export function ModelPicker({
                   {disabledReason ? <small className="model-picker__model-note">Unavailable · {disabledReason}</small> : null}
                 </span>
                 {isSelected ? <Check size={16} aria-hidden="true" /> : null}
-              </button>;
+              </button></Fragment>;
             }) : <p className="model-picker__empty" role="status">No models match “{query}”.</p>}
           </div> : <p className="model-picker__empty" role="status">No model options are reported for this provider.</p>}
           {activeProvider?.id === 'claude' && activeProvider.available && !providerIsLocked ? <form className="model-picker__custom" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); chooseCustomClaudeModel(); }}>

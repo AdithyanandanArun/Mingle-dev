@@ -225,7 +225,7 @@ export function AntigravityRuntimeSetup({ providerInfo, onProviderChanged }: { p
   const shownInstallError = install?.error ?? null;
 
   return <section className="agy-runtime" aria-labelledby="agy-runtime-title">
-    <div className="agy-runtime__head"><div><h3 id="agy-runtime-title">Antigravity runtime</h3><p>Install the managed ACP runtime used by Mingle.</p></div>
+    <div className="agy-runtime__head"><div><h3 id="agy-runtime-title">Antigravity runtime</h3><p>Use the managed ACP runtime or set the path to Google’s agy CLI above.</p></div>
       {install?.state === 'installing' ? <Spinner label="Installing Antigravity runtime" /> : null}
     </div>
     {loading && !install ? <p className="agy-runtime__meta">Checking installation status…</p> : null}
@@ -238,6 +238,7 @@ export function AntigravityRuntimeSetup({ providerInfo, onProviderChanged }: { p
       {install.state === 'not-installed' || install.state === 'error' || install.error ? <Button size="sm" busy={installBusy} disabled={!install.supported || blocked} onClick={() => void startInstall()}>{install.state === 'installed' ? 'Retry setup' : install.state === 'error' ? 'Retry installation' : 'Install Antigravity runtime'}</Button> : null}
       {install.state === 'installing' ? <p className="agy-runtime__meta" role="status">Installing locally. This may take a few minutes.</p> : null}
     </> : null}
+    <p className="agy-runtime__meta">Model access depends on your Google plan and ACP client. Mingle shows the models Google advertises for this connection.</p>
     {canSignIn ? <div className="agy-runtime__auth">
       {auth.state === 'authenticated' ? <><p className="agy-runtime__meta" role="status">Antigravity catalog loaded. Models, reasoning levels and commands come from your Google account.</p><Button size="sm" disabled={blocked} busy={authBusy} onClick={() => void startSignIn()}>Reconnect Google</Button></>
         : auth.state === 'authenticating' ? <>

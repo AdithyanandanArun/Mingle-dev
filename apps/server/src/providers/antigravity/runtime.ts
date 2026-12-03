@@ -1,6 +1,6 @@
 import { access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn, type SpawnOptions } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
@@ -17,13 +17,14 @@ export const ANTIGRAVITY_DEFAULT: ProviderModel = { id: 'default', name: 'Antigr
 const REMOVE_ENV = ['MINGLE_BROWSER_MCP_TOKEN', 'MINGLE_TEAM_MCP_TOKEN', 'MINGLE_PROGRESS_MCP_TOKEN', 'MINGLE_MEMORY_MCP_TOKEN', 'RELAY_BROWSER_MCP_TOKEN', 'RELAY_TEAM_MCP_TOKEN', 'RELAY_PROGRESS_MCP_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY'];
 export type AntigravitySpawn = (file: string, args: string[], options: SpawnOptions) => ChildLike;
 const spawnDefault: AntigravitySpawn = (file, args, options) => spawn(file, args, options) as unknown as ChildLike;
-export interface AntigravityExecutable { path: string; companion: string }
+export interface AntigravityExecutable { path: string; companion: string | null }
 export type AntigravityResolve = { ok: true; executable: AntigravityExecutable } | { ok: false; reason: string };
 function expandHome(path: string, home: string): string { return path === '~' ? home : path.startsWith('~/') || path.startsWith('~\\') ? join(home, path.slice(2)) : path; }
 async function executable(path: string): Promise<boolean> { try { return (await stat(path)).isFile() && (await access(path, process.platform === 'win32' ? constants.R_OK : constants.X_OK), true); } catch { return false; } }
 function names(): { acp: string; harness: string } { return process.platform === 'win32' ? { acp: 'agy_acp_server.exe', harness: 'localharness_external.exe' } : { acp: 'agy_acp_server.par', harness: 'localharness_external' }; }
 async function verifyPair(path: string): Promise<AntigravityExecutable | null> {
   if (!(await executable(path))) return null;
+  if (/^(?:agy|antigravity)(?:\.exe)?$/i.test(basename(path))) return { path, companion: null };
   const companion = join(dirname(path), names().harness);
   return await executable(companion) ? { path, companion } : null;
 }
@@ -35,11 +36,17 @@ export async function resolveAntigravity(settings: AppSettings, env: NodeJS.Proc
     const expanded = expandHome(override, home);
     const candidates = /[\\/]/.test(expanded) ? [resolve(expanded)] : directories.map((directory) => join(directory, expanded));
     for (const candidate of candidates) { const pair = await verifyPair(candidate); if (pair) return { ok: true, executable: pair }; }
-    return { ok: false, reason: `The configured Antigravity ACP executable or its ${names().harness} companion is missing or not executable. Reinstall the runtime or select its full path in Settings.` };
+    return { ok: false, reason: `The configured Antigravity executable is unavailable. Choose agy or the managed ACP executable with its ${names().harness} companion.` };
   }
-  const candidates = [...directories.map((directory) => join(directory, names().acp)), join(home, '.local', 'bin', names().acp)];
+  const cliName = process.platform === 'win32' ? 'agy.exe' : 'agy';
+  const cliDirectory = process.platform === 'win32' ? join(home, 'AppData', 'Local', 'agy', 'bin') : join(home, '.local', 'bin');
+  const candidates = [
+    ...directories.flatMap((directory) => [join(directory, names().acp), join(directory, cliName)]),
+    join(home, '.local', 'bin', names().acp),
+    join(cliDirectory, cliName),
+  ];
   for (const candidate of [...new Set(candidates)]) { const pair = await verifyPair(candidate); if (pair) return { ok: true, executable: pair }; }
-  return { ok: false, reason: `Google Antigravity ACP is not installed or configured. Use Install runtime in Settings; both ${names().acp} and ${names().harness} are required. The agy CLI alone is not this runtime.` };
+  return { ok: false, reason: `Google Antigravity ACP is not installed or configured. Use Install runtime in Settings, or choose the official agy executable with ACP support.` };
 }
 
 export interface AntigravityMetadata { version: string; models: ProviderModel[]; commands: { id: string; name: string; description: string; argumentHint?: string; source: 'provider'; kind: 'prompt' }[]; choices: unknown }
@@ -63,7 +70,9 @@ export function isAntigravityAuthenticated(exe: string, env: NodeJS.ProcessEnv =
 export function antigravityInfo(executablePath: string | null, version: string | null, models: ProviderModel[], available: boolean, reason: string | null): ProviderInfo {
   return { id: 'antigravity', name: 'Google Antigravity', available, version, executable: executablePath, reason, models, policies: ANTIGRAVITY_POLICIES };
 }
-export function antigravityChildEnv(env: NodeJS.ProcessEnv, companion: string): Record<string, string> { return cleanEnv(env, REMOVE_ENV, { ANTIGRAVITY_HARNESS_PATH: companion }); }
+export function antigravityChildEnv(env: NodeJS.ProcessEnv, companion: string | null): Record<string, string> {
+  return cleanEnv(env, [...REMOVE_ENV, 'ANTIGRAVITY_HARNESS_PATH'], companion ? { ANTIGRAVITY_HARNESS_PATH: companion } : {});
+}
 /** Native login URLs belong in Google's browser flow, never in Mingle's durable diagnostics. */
 export function safeAntigravityText(text: string, secrets: readonly (string | undefined)[] = [process.env.GEMINI_API_KEY, process.env.GOOGLE_API_KEY]): string {
   return redactSecrets(text, secrets).replace(/https?:\/\/[^\s<>"']+/gi, (raw) => {
@@ -83,7 +92,7 @@ export interface AntigravityRuntime { child: ChildLike; conn: AcpConnection; std
 const live = new Set<() => Promise<void>>();
 /** Includes metadata discovery children, which are not managed by the session run queue. */
 export async function closeAllAntigravity(): Promise<void> { await Promise.allSettled([...live].map((close) => close())); }
-export async function startAntigravity(path: string, companion: string, options: {
+export async function startAntigravity(path: string, companion: string | null, options: {
   env?: NodeJS.ProcessEnv; spawn?: AntigravitySpawn; timeoutMs?: number; cwd?: string; signal?: AbortSignal; secrets?: readonly (string | undefined)[]; keepLockOnUnresponsive?: boolean;
   notification?: (method: string, params: unknown) => void; request?: (method: string, params: unknown) => Promise<unknown>;
   onAuthorizationUrl?: (url: string) => void;
@@ -92,10 +101,10 @@ export async function startAntigravity(path: string, companion: string, options:
   const env = options.env ?? process.env;
   const childEnv = antigravityChildEnv(env, companion);
   if (options.onAuthorizationUrl) childEnv.BROWSER = delegatedBrowserCommand();
-  const args = process.platform === 'linux' ? ['--uid='] : [];
+  const args = companion === null ? ['acp', '--process-per-session', '--disable-telemetry'] : process.platform === 'linux' ? ['--uid='] : [];
   const cwd = options.cwd ?? process.cwd();
   const launch = options.spawn ? { file: path, args, stop: undefined, kill: undefined }
-    : await antigravityLinuxLaunch(path, args, { cwd, env: childEnv, unsetEnv: REMOVE_ENV });
+    : await antigravityLinuxLaunch(path, args, { cwd, env: childEnv, unsetEnv: [...REMOVE_ENV, ...(companion ? [] : ['ANTIGRAVITY_HARNESS_PATH'])] });
   if (options.signal?.aborted) throw abortError();
   const child = (options.spawn ?? spawnDefault)(launch.file, launch.args, { cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true });
   const stderr = new TextTail(20_000);
@@ -169,7 +178,7 @@ export async function startAntigravity(path: string, companion: string, options:
   try {
     const init: unknown = await conn.request('initialize', { protocolVersion: 1, clientInfo: { name: 'mingle', version: '0.0.1' }, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } }, options.timeoutMs ?? 12_000);
     if (options.signal?.aborted) throw abortError();
-    if (!isRecord(init) || init.protocolVersion !== 1 || !isRecord(init.agentInfo) || init.agentInfo.name !== 'antigravity-acp' || typeof init.agentInfo.version !== 'string' || !isRecord(init.agentCapabilities)) throw new Error('The selected executable did not identify itself as a compatible Google Antigravity ACP runtime.');
+    if (!isRecord(init) || init.protocolVersion !== 1 || !isRecord(init.agentInfo) || init.agentInfo.name !== (companion === null ? 'Antigravity ACP Server' : 'antigravity-acp') || typeof init.agentInfo.version !== 'string' || !isRecord(init.agentCapabilities)) throw new Error('The selected executable did not identify itself as a compatible Google Antigravity ACP runtime.');
     return { child, conn, stderr, version: init.agentInfo.version, capabilities: init.agentCapabilities, close: async () => { options.signal?.removeEventListener('abort', onAbort); await close(); } };
   } catch (error) {
     options.signal?.removeEventListener('abort', onAbort);

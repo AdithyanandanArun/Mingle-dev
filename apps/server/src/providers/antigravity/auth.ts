@@ -58,14 +58,25 @@ async function refresh(settings: AppSettings, authenticate: boolean, options: Au
     let parsed = parseAntigravityMetadata(runtime.version, response, commands);
     for (const model of parsed.models) models.set(model.id, model);
     // Native selectors expose reasoning choices for one model at a time. Measure each bounded choice without a prompt.
-    for (const choice of choices(configuration(response, 'model')?.options).slice(0, 40)) {
-      if (combined.aborted) throw abortError();
-      const next = choice.value === initialModel ? response : await runtime.conn.request('session/set_config_option', { sessionId, configId: String(configuration(response, 'model')?.id ?? 'model'), value: choice.value }, remaining(15_000));
-      const measured = parseAntigravityMetadata(runtime.version, next, commands);
-      const model = measured.models.find((item) => item.id === choice.value);
-      if (model) models.set(model.id, model);
+    const modelConfig = configuration(response, 'model');
+    if (modelConfig && typeof modelConfig.id === 'string') {
+      for (const choice of choices(modelConfig.options).slice(0, 40)) {
+        if (combined.aborted) throw abortError();
+        if (choice.value === initialModel || deadline - Date.now() < 4000) continue;
+        try {
+          const next = await runtime.conn.request('session/set_config_option', { sessionId, configId: modelConfig.id, value: choice.value }, remaining(3000));
+          const measured = parseAntigravityMetadata(runtime.version, next, commands);
+          const model = measured.models.find((item) => item.id === choice.value);
+          if (model && measured.choices && object(measured.choices).currentModel === choice.value) models.set(model.id, model);
+        } catch {
+          // Keep the native entry, with its default reasoning, if the account cannot inspect an advertised model.
+          if (combined.aborted) throw abortError();
+        }
+      }
+      if (typeof initialModel === 'string' && choices(modelConfig.options).length > 1 && deadline - Date.now() >= 4000) {
+        await runtime.conn.request('session/set_config_option', { sessionId, configId: modelConfig.id, value: initialModel }, remaining(3000)).catch(() => undefined);
+      }
     }
-    if (typeof initialModel === 'string' && choices(configuration(response, 'model')?.options).length > 1) await runtime.conn.request('session/set_config_option', { sessionId, configId: String(configuration(response, 'model')?.id ?? 'model'), value: initialModel }, remaining(15_000));
     if (combined.aborted) throw abortError();
     parsed = { ...parsed, models: [...models.values()], commands: parseAntigravityMetadata(runtime.version, response, commands).commands };
     rememberAntigravityMetadata(found.executable.path, process.env, parsed);

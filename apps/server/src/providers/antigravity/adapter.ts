@@ -59,7 +59,7 @@ class AntigravityRun {
   private violation: Error | null = null;
   private readonly onAbort = () => { this.cancelNative(); this.rejectInterrupted(abortError()); };
 
-  constructor(private readonly options: RunOptions, private readonly env: NodeJS.ProcessEnv, private readonly executable: string, private readonly companion: string, private readonly deps: AntigravityAdapterDeps) {
+  constructor(private readonly options: RunOptions, private readonly env: NodeJS.ProcessEnv, private readonly executable: string, private readonly companion: string | null, private readonly deps: AntigravityAdapterDeps) {
     this.signal = AbortSignal.any([options.signal, this.cancellation.signal]);
     this.interrupted.catch(() => undefined);
   }

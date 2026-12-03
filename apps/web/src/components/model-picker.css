@@ -166,3 +166,10 @@
   .model-picker__popup, .model-picker__popup.is-closing, .model-picker__models { animation: none !important; }
   .model-picker__trigger, .model-picker__provider, .model-picker__provider::before, .model-picker__model { transition: none !important; }
 }
+
+.model-picker__family {
+  margin: 8px 8px 2px;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
