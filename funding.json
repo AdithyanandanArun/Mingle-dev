@@ -34,7 +34,14 @@
     }
   ],
   "funding": {
-    "channels": [],
+    "channels": [
+      {
+        "guid": "grant-contact",
+        "type": "other",
+        "address": "mailto:adithyanandan.aavani@gmail.com",
+        "description": "Contact the maintainer to arrange grant disbursement; no payment details are published."
+      }
+    ],
     "plans": [
       {
         "guid": "mingle-open-cli",
@@ -44,7 +51,9 @@
         "amount": 90000,
         "currency": "INR",
         "frequency": "one-time",
-        "channels": []
+        "channels": [
+          "grant-contact"
+        ]
       }
     ]
   }
