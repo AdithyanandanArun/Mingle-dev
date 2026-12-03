@@ -161,7 +161,7 @@ export function RunActivity({ run, initialCalls }: { run: SessionRun; initialCal
   useEffect(() => () => { requestGeneration.current += 1; }, []);
   useEffect(() => {
     if (run.status !== 'running') return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => { if (expanded.current) setNow(Date.now()); }, 1000);
     return () => window.clearInterval(timer);
   }, [run.status]);
 
@@ -192,11 +192,13 @@ export function RunActivity({ run, initialCalls }: { run: SessionRun; initialCal
     }).finally(() => { if (generation === requestGeneration.current) setLoading(false); });
   };
 
+  if (run.status === 'running' && !run.toolCount && !tree.length) return null;
+
   return (
     <details className={cx('run-activity', `is-${run.status}`)} onToggle={onToggle}>
       <summary className="run-activity__summary">
-        <span className={cx('run-activity__status', run.status === 'running' && 'activity-shimmer')} role={run.status === 'running' ? 'timer' : undefined} aria-live="off">{runStatusLabel(run, elapsed)}</span>
-        {summary.length ? <span className={cx('run-activity__counts', run.status === 'running' && 'activity-shimmer')} title={summary.join(' · ')}>{summary.join(' · ')}</span> : null}
+        <span className="run-activity__status">{runStatusLabel(run, elapsed)}</span>
+        {summary.length ? <span className="run-activity__counts" title={summary.join(' · ')}>{summary.join(' · ')}</span> : null}
       </summary>
       <div className="run-activity__body">
         {!run.toolCount && !tree.length ? <p className="run-activity__empty">No tool calls were reported for this run.</p> : null}

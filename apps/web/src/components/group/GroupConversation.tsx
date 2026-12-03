@@ -23,9 +23,8 @@ import { appendContextReference, ContextReferenceChips } from '../MessageContext
 import { GroupRemoteActivity } from '../distributed/GroupRemoteActivity';
 import { useTeamStructure } from '../../lib/team-structure-context';
 import { useSessionStreamIds } from '../../lib/transcriptHooks';
-import { StatusBar } from '../status-bar/StatusBar';
+import { LiveRunStatus } from '../status-bar/StatusBar';
 import { deriveStatusBarState } from '../status-bar/deriveStatusBarState';
-import { stopGroup } from '../../lib/groupActions';
 import { ProgressBoardPanel } from '../progress-board/ProgressBoardPanel';
 
 const NO_SESSIONS: Session[] = [];
@@ -325,7 +324,7 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
           })}
           <GroupResultSummary snapshot={snapshot} sessions={sessions} messages={messages} runs={allRuns} tasks={tasks} approvals={approvals ?? []} />
           <GroupRemoteActivity key={snapshot.group.id} groupId={snapshot.group.id} />
-          {statusBarState ? <StatusBar state={statusBarState} onStop={() => stopGroup(snapshot)} /> : null}
+          <LiveRunStatus state={statusBarState} />
         </div>
       </div>
       {away && !boardView ? (
@@ -335,7 +334,10 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
       ) : null}
       </div>
       <div className="group-composer-dock" data-floating-browser-clear>
-        <GroupComposer key={snapshot.group.id} snapshot={snapshot} anchor={anchor} pendingInput={<PendingQuestions questions={pendingQuestions} speakers={bySession} />} onOpenMembers={() => useMingle.getState().setGroupMembersOpen(snapshot.group.id)} footer={<GitBar project={project} session={anchor} />} />
+        <GroupComposer key={snapshot.group.id} snapshot={snapshot} anchor={anchor}
+          pendingInput={<PendingQuestions questions={pendingQuestions} speakers={bySession} />}
+          progressState={statusBarState}
+          onOpenMembers={() => useMingle.getState().setGroupMembersOpen(snapshot.group.id)} footer={<GitBar project={project} session={anchor} />} />
       </div>
       </section>
       <AgentPresenceRail snapshot={snapshot} members={members} sessions={sessions} runs={allRuns} approvals={approvals ?? []} connection={connection} providers={providers} hidden={contextOpen || boardView}

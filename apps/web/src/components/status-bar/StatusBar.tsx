@@ -17,6 +17,18 @@ export function ActivityGlyph({ activity, running }: { activity: ActivityKind; r
   return <span className="status-bar__glyph" data-activity={activity} data-running={animate} aria-hidden="true"><Icon size={16} /></span>;
 }
 
+/** The transcript shows the current action as a single line. */
+export function LiveRunStatus({ state }: { state: StatusBarState | null }) {
+  if (!state?.running) return null;
+  const activity = state.live?.activity ?? state.activity ?? 'progress';
+  const animate = !['question', 'approval', 'waiting'].includes(activity);
+  const primary = (state.live?.primary ?? state.primary).replace(/…$/, '');
+  return <div className="chat-live-status status-bar__message" aria-atomic="true">
+    <ActivityGlyph activity={activity} running={animate} />
+    <span className="status-bar__primary" data-activity={activity} data-running={animate} title={primary}>{primary}</span>
+  </div>;
+}
+
 function StepIcon({ status }: { status: StatusBarStepStatus }) {
   if (status === 'done') return <Check size={13} aria-hidden="true" />;
   if (status === 'in_progress') return <CircleDot size={13} aria-hidden="true" />;
@@ -34,10 +46,9 @@ export function StatusBar({ state, onStop, helperCount = 0, embedded = false }: 
   const activity = state.activity ?? (hasChecklist ? 'plan' : 'progress');
   const primary = state.primary.replace(/…$/, '');
   const detail = [primary, state.secondary, helperCount ? `${helperCount} active helpers` : null].filter(Boolean).join(' · ');
-  const animate = state.running && activity !== 'question' && activity !== 'approval' && activity !== 'waiting';
   const message = <>
-    <ActivityGlyph activity={activity} running={animate} />
-    <span className="status-bar__primary" data-activity={activity} data-running={animate} title={detail} aria-live="polite" aria-atomic="true">{primary}</span>
+    <ActivityGlyph activity={activity} running={false} />
+    <span className="status-bar__primary" title={detail}>{primary}</span>
   </>;
 
   const steps = <ul className="status-bar__steps" id={!embedded ? checklistId : undefined} aria-label="Task checklist" hidden={!embedded && !expanded}>

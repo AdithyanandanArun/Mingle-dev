@@ -18,25 +18,30 @@
   background: transparent;
   box-shadow: none;
 }
-.chat-activity {
+.composer-activity {
   display: grid;
   grid-template-rows: 1fr;
   min-width: 0;
   overflow: hidden;
-  animation: chat-activity-enter 180ms var(--ease-out, ease-out) both;
+  border-radius: 19px 19px 0 0;
+  animation: composer-activity-enter 180ms var(--ease-out, ease-out) both;
 }
-.chat-activity.is-closing { pointer-events: none; animation: chat-activity-exit 180ms var(--ease-out, ease-out) both; }
-.chat-activity__inner { min-height: 0; min-width: 0; overflow: hidden; }
-.chat-activity .status-bar, .chat-activity .session-workflow--compact { margin: 0; }
-@keyframes chat-activity-enter {
+.composer-activity.is-closing { pointer-events: none; animation: composer-activity-exit 180ms var(--ease-out, ease-out) both; }
+.composer-activity__inner { min-height: 0; min-width: 0; overflow: hidden; }
+.composer-surface .status-bar { padding: 4px 12px; border-bottom: 1px solid var(--line-soft); }
+.composer-surface .status-bar__toggle { flex: 1; }
+.composer-surface .status-bar__primary { flex: 1; font-size: var(--text-xs); }
+.composer-surface .session-workflow--compact { margin: 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--line-soft); background: transparent; }
+.composer-surface .session-workflow__body { max-height: min(300px, 42dvh); overflow-y: auto; overscroll-behavior: contain; }
+@keyframes composer-activity-enter {
   from { grid-template-rows: 0fr; opacity: 0; transform: translateY(5px); }
   to { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
 }
-@keyframes chat-activity-exit {
+@keyframes composer-activity-exit {
   from { grid-template-rows: 1fr; opacity: 1; }
   to { grid-template-rows: 0fr; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-activity, .chat-activity.is-closing { animation: none; }
+  .composer-activity, .composer-activity.is-closing { animation: none; }
   .composer-surface { transition: none; }
 }

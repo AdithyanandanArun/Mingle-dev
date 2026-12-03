@@ -11,6 +11,7 @@ export interface StatusBarState {
   activity?: ActivityKind;
   running: boolean;
   steps: StatusBarStep[];
+  live?: { primary: string; activity: ActivityKind };
 }
 
 export interface StatusBarInput {
@@ -242,5 +243,10 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
     activity = 'waiting';
   }
 
-  return { primary, secondary, activity, running, steps: unfinished ? steps : [] };
+  // Keep the current action visible when the composer is showing a checklist step.
+  const live = running && activity === 'plan' ? {
+    primary: operation?.description ?? operation?.label ?? (input.responding ? 'Responding…' : 'Thinking…'),
+    activity: operation?.activity ?? (input.responding ? 'response' : 'thinking'),
+  } as const : undefined;
+  return { primary, secondary, activity, running, steps: unfinished ? steps : [], live };
 }

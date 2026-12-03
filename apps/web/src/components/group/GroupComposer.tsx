@@ -11,6 +11,8 @@ import {
 import { MOD } from '../ui';
 import { inferComposerIntent } from '../../lib/composerIntent';
 import { ContextUsage } from '../composer/ContextUsage';
+import { SessionProgress } from '../session-workflow/SessionProgress';
+import type { StatusBarState } from '../status-bar/deriveStatusBarState';
 import { Popover } from '../git/Popover';
 import { UsagePanel } from '../UsagePanel';
 import { AgentIdentity } from './AgentIdentity';
@@ -45,7 +47,7 @@ const MAX_RECIPIENTS = 8;
 interface Suggestion { key: string; token: string; description: string; group: string; identityKey?: string; provider?: Provider; browseFiles?: boolean; action?: { kind: 'command' | 'skill'; id: string; name: string } }
 
 /** The group conversation's composer: it resolves recipients itself and sends one message to the group endpoint. */
-export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, footer }: { snapshot: GroupSnapshot; anchor: Session; onOpenMembers: () => void; pendingInput?: ReactNode; footer?: ReactNode }) {
+export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, progressState, footer }: { snapshot: GroupSnapshot; anchor: Session; onOpenMembers: () => void; pendingInput?: ReactNode; progressState?: StatusBarState | null; footer?: ReactNode }) {
   const draft = useMingle((s) => s.drafts[anchor.id] ?? '');
   const contextRefs = useMingle((s) => s.contextDrafts[anchor.id] ?? EMPTY_CONTEXT_REFS);
   const connection = useMingle((s) => s.connection);
@@ -433,6 +435,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, f
     <div className="composer-wrap">
       <div className="composer-surface">
       {pendingInput}
+      <SessionProgress session={anchor} state={progressState} />
       <div className={cx('composer composer--group', blocker && 'is-blocked')}>
         <div className="recips" role="group" aria-label="Recipients">
           <span className="recips__label">To</span>
@@ -523,6 +526,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, f
             <ContextUsage session={recipients.length === 1 ? sessionOf(recipients[0]!.sessionId) ?? null : null} disabled={sending || connection !== 'online'} disabledReason={blocker ?? undefined} />
             <button type="button" className="composer__context-button" onClick={() => openFilePicker()} disabled={sending || connection !== 'online'} aria-label="Add workspace file context" title="Add a file from the targeted worktree, or type @/path"><FilePlus2 size={15} /></button>
             <AttachmentDrafts scope={{ kind: 'group', id: snapshot.group.id }} busy={attachmentDraft.busy} onFiles={attachmentDraft.addFiles} disabled={sending || Boolean(blocker)} />
+            {anyBusy ? <button type="button" className="sendbtn sendbtn--stop" onClick={() => void stopGroup(snapshot)} aria-label="Stop group runs" title="Stop group runs and pause queued work"><Square size={12} fill="currentColor" /></button> : null}
             {compactStatus?.status === 'running' ? <button type="button" className="sendbtn sendbtn--stop" onClick={stopCompaction} aria-label="Request cancellation of this compaction" title="Stop waiting and send a cancellation request"><Square size={12} fill="currentColor" /></button> :
               <button type="button" className="sendbtn" onClick={() => void submit()} disabled={sendDisabled}
                 aria-label={compactCandidate ? 'Compact one member' : local?.[1]?.toLowerCase() === 'import' ? 'Import conversation' : local?.[1]?.toLowerCase() === 'usage' ? 'Open usage' : 'Send message'}

@@ -26,7 +26,7 @@ export function toolCategoryLabel(category: ToolCategory): string {
 }
 
 export function runStatusLabel(run: SessionRun, elapsed: number | null): string {
-  if (run.status === 'running') return elapsed === null ? 'Working' : `Working for ${formatElapsed(elapsed)}`;
+  if (run.status === 'running') return 'Tool activity';
   if (run.status === 'completed') return elapsed === null ? 'Completed' : `Worked for ${formatElapsed(elapsed)}`;
   if (run.status === 'failed') return elapsed === null ? 'Failed' : `Failed after ${formatElapsed(elapsed)}`;
   return elapsed === null ? 'Interrupted' : `Interrupted after ${formatElapsed(elapsed)}`;
