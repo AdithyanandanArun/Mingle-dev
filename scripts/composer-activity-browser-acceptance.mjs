@@ -399,7 +399,8 @@ try {
     assert.match(await u.strip.getByRole('list', { name: 'Task checklist' }).innerText(), /Example checklist item/);
     const layout = await page.evaluate(() => {
       const composer = document.querySelector('.composer-surface');
-      const activity = document.querySelector('.chat-live-status');
+      const status = document.querySelector('.chat-live-status');
+      const activity = status.closest('.run-activity--live') ?? status;
       return {
         separate: !composer.contains(activity),
         last: activity === document.querySelector('.chat__inner--history').lastElementChild,

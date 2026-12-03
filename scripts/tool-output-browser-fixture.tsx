@@ -111,6 +111,11 @@ const publish = () => useMingle.setState({ boot: JSON.parse(JSON.stringify(boots
   },
   /** Store a provider change and publish a fresh snapshot, as a scoped refresh would. */
   change(id: string, patch: Partial<ToolCall>) { mutate(id, patch); publish(); },
+  finishRun() {
+    Object.assign(runs[1]!, { status: 'completed', finishedAt: stamp(35), durationMs: 5000 });
+    session.status = 'idle';
+    publish();
+  },
   /** Store a change without publishing, so a held response can carry older data than a later snapshot. */
   store(id: string, patch: Partial<ToolCall>) { mutate(id, patch); },
   publish,

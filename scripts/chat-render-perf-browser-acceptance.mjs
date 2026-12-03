@@ -62,10 +62,14 @@ try {
     for (let i = 0; i < turns; i++) {
       const user = document.querySelector(`article[data-message-id="a-u-${i}"]`);
       const assistant = document.querySelector(`article[data-message-id="a-a-${i}"]`);
-      if (!user?.nextElementSibling?.matches('[data-run-id]') || !user.nextElementSibling.querySelector('.run-activity')) bad.push(`activity after u-${i}`);
-      if (i < turns - 1 && !assistant?.nextElementSibling?.matches('section.run-review')) bad.push(`review after a-${i}`);
-      if (i < turns - 1 && assistant?.nextElementSibling?.querySelectorAll('.run-changes').length !== 1) bad.push(`one embedded change list after a-${i}`);
-      if (i === turns - 1 && assistant?.nextElementSibling) bad.push('running run must not show a review');
+      const running = i === turns - 1;
+      if (!running && (!user?.nextElementSibling?.matches('[data-run-id]') || !user.nextElementSibling.querySelector('.run-activity'))) bad.push(`activity after u-${i}`);
+      if (!running && !assistant?.nextElementSibling?.matches('section.run-review')) bad.push(`review after a-${i}`);
+      if (!running && assistant?.nextElementSibling?.querySelectorAll('.run-changes').length !== 1) bad.push(`one embedded change list after a-${i}`);
+      // The running run's evidence lives behind the live status docked at the end of the transcript, not after its user message.
+      if (running && user?.nextElementSibling?.matches('[data-run-id]')) bad.push('running run is docked, not placed after its user message');
+      if (running && assistant?.nextElementSibling?.matches('section.run-review')) bad.push('running run must not show a review');
+      if (running && !assistant?.nextElementSibling?.matches('details.run-activity--live[data-run-id]')) bad.push('live status follows the running reply');
     }
     return { bad, cards: document.querySelectorAll('section.run-changes').length };
   }, TURNS);

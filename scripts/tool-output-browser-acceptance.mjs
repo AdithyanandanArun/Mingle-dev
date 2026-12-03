@@ -72,12 +72,19 @@ try {
     assert.match(summary, /Ran 3 commands · 1 search · 1 file action · 1 failed · 1 call exited non-zero/);
     assert.doesNotMatch(summary, /pass|success|green/i);
     assert.equal((await tools()).length, 0, 'no request before the run is opened');
-    assert.match(await runBox(1).locator('> summary').innerText(), /^Tool activity/);
     assert.doesNotMatch(await page.getByRole('log').innerText(), /Working for/);
     const chat = page.getByRole('log');
+    const liveRun = chat.locator('details.run-activity--live');
     const progress = page.locator('.composer-surface .status-bar');
-    assert.equal(await chat.locator('.chat-live-status').innerText(), 'Running a command');
-    assert.equal(await chat.locator('.chat-live-status [data-activity="command"]').count(), 2);
+    assert.equal(await liveRun.locator('> summary .chat-live-status').innerText(), 'Running a command');
+    assert.equal(await liveRun.locator('.chat-live-status [data-activity="command"]').count(), 2);
+    assert.equal(await chat.getByText('Tool activity', { exact: true }).count(), 0);
+    await liveRun.locator('> summary').press('Enter');
+    await liveRun.locator('.run-activity__chips').waitFor();
+    assert.match(await liveRun.locator('.run-activity__chips').innerText(), /Elapsed.*Ran 1 command/s);
+    await liveRun.getByText('Long running task', { exact: true }).waitFor();
+    await liveRun.locator('> summary').press('Enter');
+    await liveRun.locator('.run-activity__chips').waitFor({ state: 'hidden' });
     assert.equal(await chat.getByRole('button', { name: /expand task checklist/i }).count(), 0);
     assert.match(await progress.innerText(), /Monitor the example task/);
     await progress.getByRole('button', { name: /expand task checklist/i }).click();
@@ -258,6 +265,14 @@ try {
     assert.equal((await outputLabel(live)).trim(), 'Output');
     assert.equal(await live.locator('> summary .run-tool__status').textContent(), 'completed');
     assert.match(await live.locator('> summary .run-tool__meta').innerText(), /exit 0 · 5\.0 s/);
+    await page.evaluate(() => window.__tools.finishRun());
+    const inspector = page.locator('details.run-activity--live[open]');
+    await inspector.getByText('Worked for 5s', { exact: true }).waitFor();
+    assert.equal(await outputOf(live), text, 'open inspector keeps the full tool record when the run finishes');
+    assert.equal((await tools('tool')).length, 1, 'finishing the run does not refetch the open record');
+    await inspector.locator('> summary').press('Enter');
+    await inspector.waitFor({ state: 'detached' });
+    await page.locator('[data-run-id="run-live"] details.run-activity').waitFor();
   });
 
   await test('truncation is described by what actually happened', async () => {
