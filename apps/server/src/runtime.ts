@@ -657,7 +657,7 @@ export class SessionRuntime {
       catch (error) { this.log('warn', `Project memory context was skipped: ${redactSecrets(errorMessage(error)).slice(0, 200)}`); }
       const providerHandoffBlock = await this.providerHandoffBlock(run, session);
       const progressInstructions = progressMcp
-        ? [run.intent === 'plan' ? '' : 'Mingle provides mingle_status_set for the live composer status and mingle_plan_update for a replaceable checklist. Keep them current during multi-step work, updating status as you make progress.',
+        ? [run.intent === 'plan' ? '' : 'Use mingle_status_set during multi-step work to write a short, specific status at the bottom of the chat, such as “Checking the quota cache.” Update it when your current work changes. Use mingle_plan_update for a replaceable checklist.',
           'Use mingle_request_user_input to ask focused clarifying questions whenever additional context is needed. Questions work in ordinary conversations as well as planning; do not switch modes just to ask.',
           run.workflow ? 'This turn belongs to a bounded Mingle goal. When the goal is finished, blocked, or needs a person, call mingle_workflow_finish once with outcome complete, blocked or needs_human and a short honest summary; ending a turn alone does not mean the goal is done.' : '',
         ].filter(Boolean).join(' ')

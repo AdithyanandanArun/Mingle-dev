@@ -32,13 +32,9 @@ export function StatusBar({ state, onStop, helperCount = 0, embedded = false }: 
   const hasChecklist = state.steps.length > 0;
   const doneCount = state.steps.filter((step) => step.status === 'done').length;
   const activity = state.activity ?? (hasChecklist ? 'plan' : 'progress');
-  const message = <>
-    <ActivityGlyph activity={activity} running={state.running} />
-    <span className="status-bar__copy">
-      <strong className="status-bar__primary" title={state.primary} aria-live="polite" aria-atomic="true">{state.primary}</strong>
-      {state.secondary ? <span className="status-bar__secondary" title={state.secondary}>{state.secondary}</span> : null}
-    </span>
-  </>;
+  const primary = state.primary.replace(/…$/, '');
+  const detail = [primary, state.secondary, helperCount ? `${helperCount} active helpers` : null].filter(Boolean).join(' · ');
+  const message = <span className="status-bar__primary" data-activity={activity} title={detail} aria-live="polite" aria-atomic="true">{primary}</span>;
 
   const steps = <ul className="status-bar__steps" id={!embedded ? checklistId : undefined} aria-label="Task checklist" hidden={!embedded && !expanded}>
     {state.steps.map(step => <li key={step.id} className={`status-bar__step is-${step.status}`} aria-current={step.status === 'in_progress' ? 'step' : undefined}>
@@ -50,20 +46,18 @@ export function StatusBar({ state, onStop, helperCount = 0, embedded = false }: 
     <div className={`status-bar${expanded ? ' is-expanded' : ''}`} onKeyDown={(event) => { if (event.key === 'Escape' && expanded) { event.preventDefault(); setExpanded(false); } }}>
       <div className="status-bar__row">
         {hasChecklist ? <button type="button" className="status-bar__toggle" aria-expanded={expanded} aria-controls={checklistId}
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${hasChecklist ? `task checklist, ${doneCount} of ${state.steps.length} complete` : 'progress details'}${helperCount ? `, ${helperCount} helpers` : ''}`} onClick={() => setExpanded((value) => !value)}>
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} task checklist, ${doneCount} of ${state.steps.length} complete${helperCount ? `, ${helperCount} helpers` : ''}`} onClick={() => setExpanded((value) => !value)}>
           {message}
-          {hasChecklist ? <span className="status-bar__task-count">{doneCount}/{state.steps.length}</span> : null}
+          <span className="status-bar__task-count">{doneCount}/{state.steps.length}</span>
           {helperCount ? <span className="status-bar__task-count">{helperCount} active</span> : null}
           <span className="status-bar__task-progress" aria-hidden="true">
             {state.steps.map((step) => <i key={step.id} className={`is-${step.status}`} />)}
           </span>
           <ChevronDown className="status-bar__chevron" size={14} aria-hidden="true" />
-        </button> : <div className="status-bar__message">
-          {message}
-          {helperCount ? <span className="status-bar__task-count">{helperCount} active</span> : null}
-        </div>}
+        </button> : <div className="status-bar__message">{message}</div>}
         {state.running && onStop ? <button type="button" className="status-bar__stop" onClick={() => void onStop()}>Stop</button> : null}
       </div>
+      {hasChecklist && expanded && state.secondary ? <p className="status-bar__secondary">{state.secondary}</p> : null}
       {hasChecklist ? steps : null}
     </div>
   );

@@ -68,7 +68,7 @@ function bootstrapPayload() {
     finishedAt: native === 'running' ? null : iso(), durationMs: null,
     subagentMessages: native === 'running' ? [] : [{ id: 'example-child-reply', content: 'Example source is ready.', createdAt: iso() }] }] : [];
   if (world.activeTool) toolCalls.push({ id: 'example-operation', providerId: 'example-operation', runId: RUN,
-    sessionId: SESSION, parentProviderId: null, status: 'running', summary: 'Example operation', input: '{}', output: '',
+    sessionId: SESSION, parentProviderId: null, status: 'running', summary: '', input: '{}', output: '',
     command: null, cwd: null, exitCode: null, processId: null, startedAt: iso(), finishedAt: null, durationMs: null,
     ...world.activeTool });
   const toolCounts = Object.groupBy(toolCalls, tool => tool.category);
@@ -237,31 +237,29 @@ try {
     assert.equal(await page.locator('.chat').count(), 1, 'real SessionPane chat root');
   }));
 
-  await test('live operations replace Thinking with a readable label and an activity glyph', () => withPage({
+  await test('live operations replace Thinking with a muted text label', () => withPage({
     viewport: { width: 390, height: 844 }, setup: () => { world.sessionStatus = 'running'; },
   }, async ({ page, shot, ui: u }) => {
     const expectActivity = async (label, activity) => {
       await u.strip.getByText(label, { exact: true }).waitFor();
-      const icon = u.strip.locator(`.status-bar__glyph[data-activity="${activity}"]`);
-      assert.ok(await icon.locator('svg').isVisible(), 'the current operation has a visible glyph');
-      assert.equal(await icon.locator('svg').evaluate(node => getComputedStyle(node).animationName), 'none');
+      assert.equal(await u.strip.locator(`.status-bar__primary[data-activity="${activity}"]`).textContent(), label);
+      assert.equal(await u.strip.locator('.status-bar__message svg').count(), 0);
     };
     const refresh = () => page.evaluate(() => window.refreshExampleBootstrap());
-    await expectActivity('Thinking…', 'thinking');
+    await expectActivity('Thinking', 'thinking');
     world.activeTool = { name: 'mcp:mingle_browser/browser_open', category: 'browser' };
     await refresh();
-    await expectActivity('Using browser…', 'mingle-browser');
-    assert.equal(await u.strip.locator('[data-activity="mingle-browser"] svg circle').count(), 5, 'Browser activity uses the Mingle glyph');
+    await expectActivity('Using browser', 'mingle-browser');
     await shot('mingle-browser-activity');
-    world.activeTool = { name: 'shell', category: 'command' };
+    world.activeTool = { name: 'shell', category: 'command', summary: 'Checking the example cache' };
     await refresh();
-    await expectActivity('Running a command…', 'command');
+    await expectActivity('Checking the example cache', 'command');
     world.activeTool = { name: 'mcp:mingle_subagents/mingle_subagent_start', category: 'other' };
     await refresh();
-    await expectActivity('Starting a subagent…', 'subagent');
+    await expectActivity('Starting a subagent', 'subagent');
     world.activeTool = null;
     await refresh();
-    await expectActivity('Thinking…', 'thinking');
+    await expectActivity('Thinking', 'thinking');
   }));
 
   await test('subagents sit at the right edge outside the composer', () => withPage({ setup: () => { world.nativeChild = 'running'; world.delegated = [delegatedRecord()]; } }, async ({ page, shot, ui: u }) => {
@@ -352,8 +350,8 @@ try {
     await u.strip.waitFor();
     assert.match(await u.strip.innerText(), /Waiting for your answer/i, 'progress names the pending question');
     assert.equal(await u.strip.count(), 1, 'the progress strip is present while a question is pending, so the two running children are summarized there');
-    const text = await u.strip.innerText();
-    assert.match(text, /\b2\b/, `strip counts the two running children: ${text}`);
+    const detail = await u.strip.locator('.status-bar__primary').getAttribute('title');
+    assert.match(detail, /2 active helpers/, 'the helper count is available in status details');
     await shot('strip-summary-waiting-and-working');
   }));
 

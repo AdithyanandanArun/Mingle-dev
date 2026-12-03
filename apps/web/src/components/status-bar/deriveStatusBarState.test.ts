@@ -52,11 +52,17 @@ describe('deriveStatusBarState', () => {
       { ...toolCall('progress', 'mcp:mingle_progress/mingle_status_set', 'other'), startedAt: '2026-01-01T00:00:05Z' },
     ];
     expect(deriveStatusBarState({ ...defaults, events, toolCalls })).toMatchObject({
-      primary: 'Using browser…', secondary: 'Check the page · Testing the Example workspace',
+      primary: 'Check the page', secondary: 'Testing the Example workspace · Using browser…',
     });
     expect(deriveStatusBarState({ ...defaults, events, toolCalls: [{ ...browser, status: 'completed' }] })).toMatchObject({
       primary: 'Check the page', activity: 'progress',
     });
+  });
+
+  it('uses a readable tool description when the agent has not posted a status', () => {
+    const call = toolCall('shell', 'shell', 'command');
+    expect(deriveStatusBarState({ ...defaults, toolCalls: [{ ...call, summary: 'Checking the TypeScript build' }] })?.primary).toBe('Checking the TypeScript build');
+    expect(deriveStatusBarState({ ...defaults, toolCalls: [{ ...call, summary: '$ pnpm typecheck' }] })?.primary).toBe('Running a command…');
   });
 
   it('shows "Waiting for subagent to finish" while an idle agent waits on its delegated subagents', () => {

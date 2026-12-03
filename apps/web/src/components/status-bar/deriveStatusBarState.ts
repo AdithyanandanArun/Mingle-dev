@@ -145,6 +145,14 @@ function operationFor(call: ToolCall): { activity: ActivityKind; label: string }
   }
 }
 
+function operationDescription(call: ToolCall): string | undefined {
+  const summary = call.summary.trim().replace(/\s+/g, ' ');
+  // Raw commands and tool arguments belong in run details. Prefer native human-readable titles.
+  if (!summary || summary.length > 100 || /^(?:[$({\[]|run command:|use tool |shell command$)/i.test(summary)) return;
+  if (summary.toLowerCase() === call.name.toLowerCase()) return;
+  return summary;
+}
+
 function currentOperation(calls: readonly ToolCall[]) {
   // Tool records evolve in place. The latest started top-level operation wins over older parallel work.
   let newest: ToolCall | undefined;
@@ -156,7 +164,7 @@ function currentOperation(calls: readonly ToolCall[]) {
       activity = operation;
     }
   }
-  return activity;
+  return activity && newest ? { ...activity, description: operationDescription(newest) } : undefined;
 }
 
 function activeStep(steps: readonly StatusBarStep[]): { step: StatusBarStep; index: number } | undefined {
@@ -200,21 +208,19 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
   } else if (pendingApproval) {
     primary = 'Waiting for approval';
     activity = 'approval';
-  } else if (operation) {
-    primary = operation.label;
-    activity = operation.activity;
-    const step = explicit?.step ?? (unfinished ? activeStep(steps)?.step.title : undefined);
-    const progress = explicit?.progress ? `Step ${explicit.progress.current} of ${explicit.progress.total}` : undefined;
-    secondary = [step, progress, explicit?.detail].filter(Boolean).join(' · ') || undefined;
-  } else if (!running && subagents.length) {
-    primary = subagents.length === 1 ? 'Waiting for subagent to finish' : `Waiting for ${subagents.length} subagents to finish`;
-    activity = 'subagent';
-    secondary = subagents.join(', ');
   } else if (explicit && running) {
     primary = explicit.step;
     activity = 'progress';
     const progress = explicit.progress ? `Step ${explicit.progress.current} of ${explicit.progress.total}` : undefined;
-    secondary = [progress, explicit.detail, subagents.length ? subagents.join(', ') : undefined, agents.length ? `${agents.length} agent${agents.length === 1 ? '' : 's'} active` : undefined].filter(Boolean).join(' · ') || undefined;
+    secondary = [progress, explicit.detail, operation?.description ?? operation?.label, subagents.length ? subagents.join(', ') : undefined,
+      agents.length ? `${agents.length} agent${agents.length === 1 ? '' : 's'} active` : undefined].filter(Boolean).join(' · ') || undefined;
+  } else if (operation && !(unfinished && steps.some((step) => step.status === 'in_progress'))) {
+    primary = operation.description ?? operation.label;
+    activity = operation.activity;
+  } else if (!running && subagents.length) {
+    primary = subagents.length === 1 ? 'Waiting for subagent to finish' : `Waiting for ${subagents.length} subagents to finish`;
+    activity = 'subagent';
+    secondary = subagents.join(', ');
   } else if (unfinished) {
     activity = 'plan';
     const current = activeStep(steps);

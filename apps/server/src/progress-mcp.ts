@@ -22,9 +22,9 @@ interface Binding {
 }
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-const STATUS_INSTRUCTIONS = 'mingle_status_set updates the short live progress label and optional detail. Use it to keep Mingle’s composer status current during multi-step work.';
+const STATUS_INSTRUCTIONS = 'mingle_status_set updates the live status line at the bottom of the chat. During multi-step work, set a short, specific phrase describing your current work and update it when the work changes.';
 const FINISH_INSTRUCTIONS = 'mingle_workflow_finish records your own report for this bounded goal (complete, blocked or needs_human). It is your claim, not a verification; Mingle applies it only after this turn ends normally.';
-const PLAN_INSTRUCTIONS = 'mingle_plan_update replaces the checklist displayed above the composer. Keep steps concise and update their statuses as work changes.';
+const PLAN_INSTRUCTIONS = 'mingle_plan_update replaces the checklist in the chat’s live status. Keep steps concise and update their statuses as work changes.';
 
 /** Run-scoped local MCP tools for durable, user-visible progress. */
 export class ProgressMcpBridge {
@@ -71,7 +71,7 @@ export class ProgressMcpBridge {
     });
     const result = (text: string) => ({ content: [{ type: 'text' as const, text }] });
     if (!binding.readOnly) server.registerTool('mingle_status_set', {
-      description: 'Set the current short status and optional detail shown in Mingle’s composer.',
+      description: 'Set the current short status and optional detail shown at the bottom of the chat.',
       inputSchema: MingleStatusSetSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     }, async (args) => {
@@ -85,7 +85,7 @@ export class ProgressMcpBridge {
       }
     });
     if (!binding.readOnly) server.registerTool('mingle_plan_update', {
-      description: 'Replace the current Mingle plan checklist shown above the composer.',
+      description: 'Replace the current Mingle plan checklist in the chat’s live status.',
       inputSchema: MinglePlanUpdateSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     }, async (args) => {
