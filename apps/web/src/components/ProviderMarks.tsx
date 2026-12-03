@@ -8,7 +8,8 @@ import openCodeLightIcon from '../assets/provider-marks/opencode-logo-transparen
 import openCodeDarkIcon from '../assets/provider-marks/opencode-logo-transparent-dark.svg';
 
 /*
- * Provider marks. Vendor files are self-hosted unchanged under src/assets/provider-marks:
+ * Provider marks. Vendor artwork is self-hosted under src/assets/provider-marks. OpenAI and Antigravity
+ * canvases are cropped around the original paths so all marks use the same visual sizing:
  *   Claude: https://claude.com/icon.svg (linked from https://claude.com/)
  *   OpenCode: https://opencode.ai/brand/files/opencode-logo-transparent-{light,dark}.svg (https://opencode.ai/brand)
  *   Antigravity: https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg (https://antigravity.google/press)

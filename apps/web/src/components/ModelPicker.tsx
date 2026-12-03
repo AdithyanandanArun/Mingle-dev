@@ -12,16 +12,6 @@ import './model-picker.css';
 const SEARCH_LIMIT = 8;
 const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-/**
- * Closed-trigger mark sizes in pixels: the box keeps the trigger's footprint, and the logo is the drawn image inside it.
- * Other providers keep the shared 0.8 inset. OpenAI's official blossom carries a transparent margin in its 721px
- * viewBox (artwork is about 67% of the box), so Codex fills a larger box to read at the same optical size.
- */
-const TRIGGER_MARK: Partial<Record<Provider, { box: number; logo: number }>> = {
-  codex: { box: 22, logo: 22 },
-};
-const DEFAULT_TRIGGER_MARK = { box: 18, logo: 18 * 0.8 };
-
 export interface ModelSelection { provider: Provider; model: string }
 
 type ModelOption = ProviderModel & { isSavedUnknown: boolean };
@@ -355,7 +345,6 @@ export function ModelPicker({
   };
 
   const unavailableProviderReason = activeProvider && !activeProvider.available ? activeProvider.reason ?? `${activeProvider.name} is unavailable.` : null;
-  const triggerMark = TRIGGER_MARK[value.provider] ?? DEFAULT_TRIGGER_MARK;
   const triggerText = selectedModelName || label;
   const triggerTitle = title ?? (lockProvider ? 'Provider changes are locked for this configuration.' : undefined);
 
@@ -376,7 +365,7 @@ export function ModelPicker({
         }
         if (event.key === 'Escape' && effectiveOpen) { event.preventDefault(); close(); }
       }}>
-      <span className="model-picker__trigger-mark" aria-hidden="true" style={{ width: triggerMark.box, height: triggerMark.box }}><ProviderLogo provider={value.provider} size={triggerMark.logo} /></span>
+      <span className="model-picker__trigger-mark" aria-hidden="true" style={{ width: 20, height: 20 }}><ProviderLogo provider={value.provider} size={17} /></span>
       <span className="model-picker__trigger-copy"><span>{triggerText}</span><small>{providerName(currentProvider, value.provider)}</small></span>
       <ChevronDown size={13} aria-hidden="true" />
     </button>
