@@ -80,6 +80,9 @@ async function handle(route, schemas) {
   if (path === '/api/workspace/selection') return json({ projectId: body?.projectId ?? null });
   if ((match = path.match(/^\/api\/sessions\/([^/]+)\/catalog$/))) return json({ commands: [], skills: [], warnings: [] });
   if ((match = path.match(/^\/api\/sessions\/([^/]+)\/recovery$/))) return json({ checkpoint: null, failure: world.failure });
+  if (path === '/api/usage/overview' && method === 'GET') {
+    return json(['codex', 'claude', 'antigravity', 'opencode'].map((provider) => ({ provider, usage: null, refreshing: false })));
+  }
   if ((match = path.match(/^\/api\/sessions\/([^/]+)\/usage$/))) return json({ provider: 'claude', fetchedAt: iso(Date.now()), status: 'available', plan: 'Example plan', windows: [], credits: null, resets: null, notices: [], session: { id: match[1], inputTokens: 0, outputTokens: 0, costUsd: null } });
   if ((match = path.match(/^\/api\/runs\/([^/]+)\/review$/))) return json({ runId: match[1], sessionId: 's-a', status: 'failed', readAt: iso(Date.now()), tools: { total: 0, counts: {}, failed: 0, interrupted: 0, running: 0, nonZeroExit: 0 }, commands: { total: 0, items: [], truncated: false }, problems: { total: 0, items: [], truncated: false }, failure: world.failure ? { kind: world.failure.kind, message: world.failure.message, occurredAt: world.failure.occurredAt, outcomeUnknown: world.failure.outcomeUnknown } : null, goalTurn: null });
   if ((match = path.match(/^\/api\/sessions\/([^/]+)\/attachments$/))) {
