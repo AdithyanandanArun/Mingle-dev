@@ -90,7 +90,11 @@ function bootstrap(): Bootstrap {
   return {
     projects: [{ id: 'p1', name: 'Example project', path: '/example', createdAt: stamp(0), isExample: true }],
     sessions: [session], messages, runs, toolCalls: [...db.values()].map(preview),
-    tasks: [], events: [], approvals: [], plans: [], questions: [], providers: [], version: 'example', delegatedSubagents: [], groups: [],
+    tasks: [], approvals: [], plans: [], questions: [], providers: [], version: 'example', delegatedSubagents: [], groups: [],
+    events: [{
+      id: 1, projectId: 'p1', sessionId: 'a', type: 'session.progress.plan', summary: 'Example checklist', createdAt: stamp(32),
+      payload: { steps: [{ id: 'watch', title: 'Monitor the example task', status: 'in_progress' }, { id: 'review', title: 'Review the example output', status: 'pending' }] },
+    }],
     settings: { defaultProvider: 'claude', defaultCodexModel: 'x', defaultClaudeModel: 'x', defaultEffort: 'medium', defaultIsolated: false, defaultPolicy: 'supervised', theme: 'dark', claudeExecutable: '', codexExecutable: '' },
   } as unknown as Bootstrap;
 }

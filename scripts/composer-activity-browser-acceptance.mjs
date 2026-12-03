@@ -175,9 +175,8 @@ async function withPage({ viewport = { width: 1000, height: 860 }, reducedMotion
 function ui(page) {
   const input = page.locator('textarea.composer__input').first();
   const composer = page.locator('.composer').first();
-  const strip = page.locator('.status-bar').first();
-  // The live progress strip lives at the end of the transcript.
-  const activity = page.locator('.chat-activity, .status-bar, [data-activity-strip]').first();
+  const strip = page.locator('.composer-surface .status-bar').first();
+  const activity = page.locator('[role="log"] .chat-live-status');
   const rail = page.locator('.single-subagents').first();
   const toggle = rail.getByRole('button', { name: /^(Expand|Collapse) subagents$/ });
   const card = (id = QUESTION) => page.locator(`.question-card[data-question-id="${id}"]`);
@@ -241,12 +240,13 @@ try {
     viewport: { width: 390, height: 844 }, setup: () => { world.sessionStatus = 'running'; },
   }, async ({ page, shot, ui: u }) => {
     const expectActivity = async (label, activity) => {
-      await u.strip.getByText(label, { exact: true }).waitFor();
-      assert.equal(await u.strip.locator(`.status-bar__primary[data-activity="${activity}"]`).textContent(), label);
-      assert.equal(await u.strip.locator(`.status-bar__glyph[data-activity="${activity}"] svg`).isVisible(), true);
+      await u.activity.getByText(label, { exact: true }).waitFor();
+      assert.equal(await u.activity.locator(`.status-bar__primary[data-activity="${activity}"]`).textContent(), label);
+      assert.equal(await u.activity.locator(`.status-bar__glyph[data-activity="${activity}"] svg`).isVisible(), true);
     };
     const refresh = () => page.evaluate(() => window.refreshExampleBootstrap());
     await expectActivity('Thinking', 'thinking');
+    assert.equal(await u.strip.count(), 0, 'plain Thinking stays in the chat');
     world.activeTool = { name: 'mcp:mingle_browser/browser_open', category: 'browser' };
     await refresh();
     await expectActivity('Using browser', 'mingle-browser');
@@ -390,17 +390,18 @@ try {
     assert.match(await u.strip.innerText(), /waiting|working|running|active/i);
   }));
 
-  await test('live activity is the last item in the transcript, outside the prompt box', () => withPage({ setup: () => { world.nativeChild = 'running'; world.steps = [{ id: 'example-step-1', title: 'Example checklist item', status: 'in_progress' }]; } }, async ({ page, shot, ui: u }) => {
+  await test('the live line ends the transcript and the checklist stays with the prompt', () => withPage({ setup: () => { world.sessionStatus = 'running'; world.steps = [{ id: 'example-step-1', title: 'Example checklist item', status: 'in_progress' }]; } }, async ({ page, shot, ui: u }) => {
     await u.strip.waitFor();
-    await u.strip.evaluate((node) => Promise.all(node.closest('.chat-activity').getAnimations().map((animation) => animation.finished)));
+    await u.activity.getByText('Thinking', { exact: true }).waitFor();
+    await u.strip.getByRole('button', { name: /expand task checklist/i }).click();
+    assert.match(await u.strip.getByRole('list', { name: 'Task checklist' }).innerText(), /Example checklist item/);
     const layout = await page.evaluate(() => {
-      const strip = document.querySelector('.status-bar');
       const composer = document.querySelector('.composer-surface');
-      const activity = strip.closest('.chat-activity');
+      const activity = document.querySelector('.chat-live-status');
       return {
         separate: !composer.contains(activity),
         last: activity === document.querySelector('.chat__inner--history').lastElementChild,
-        aligned: Math.abs(strip.getBoundingClientRect().left - composer.getBoundingClientRect().left) <= 1,
+        aligned: Math.abs(activity.getBoundingClientRect().left - composer.getBoundingClientRect().left) <= 1,
       };
     });
     assert.deepEqual(layout, { separate: true, last: true, aligned: true });

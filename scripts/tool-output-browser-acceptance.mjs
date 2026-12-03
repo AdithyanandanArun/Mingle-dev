@@ -72,7 +72,18 @@ try {
     assert.match(summary, /Ran 3 commands · 1 search · 1 file action · 1 failed · 1 call exited non-zero/);
     assert.doesNotMatch(summary, /pass|success|green/i);
     assert.equal((await tools()).length, 0, 'no request before the run is opened');
-    assert.match(await runBox(1).locator('> summary').innerText(), /Working for/);
+    assert.match(await runBox(1).locator('> summary').innerText(), /^Tool activity/);
+    assert.doesNotMatch(await page.getByRole('log').innerText(), /Working for/);
+    const chat = page.getByRole('log');
+    const progress = page.locator('.composer-surface .status-bar');
+    assert.equal(await chat.locator('.chat-live-status').innerText(), 'Long running task');
+    assert.equal(await chat.locator('.chat-live-status [data-activity="command"]').count(), 2);
+    assert.equal(await chat.getByRole('button', { name: /expand task checklist/i }).count(), 0);
+    assert.match(await progress.innerText(), /Monitor the example task/);
+    await progress.getByRole('button', { name: /expand task checklist/i }).click();
+    assert.match(await progress.getByRole('list', { name: 'Task checklist' }).innerText(), /Review the example output/);
+    await progress.getByRole('button', { name: /collapse task checklist/i }).press('Escape');
+    assert.equal(await progress.getByRole('list', { name: 'Task checklist' }).count(), 0);
   });
 
   await test('an opened run shows nested tools, recorded facts per row and keeps its complete output', async () => {
