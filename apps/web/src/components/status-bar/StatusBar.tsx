@@ -34,7 +34,11 @@ export function StatusBar({ state, onStop, helperCount = 0, embedded = false }: 
   const activity = state.activity ?? (hasChecklist ? 'plan' : 'progress');
   const primary = state.primary.replace(/…$/, '');
   const detail = [primary, state.secondary, helperCount ? `${helperCount} active helpers` : null].filter(Boolean).join(' · ');
-  const message = <span className="status-bar__primary" data-activity={activity} title={detail} aria-live="polite" aria-atomic="true">{primary}</span>;
+  const animate = state.running && activity !== 'question' && activity !== 'approval' && activity !== 'waiting';
+  const message = <>
+    <ActivityGlyph activity={activity} running={animate} />
+    <span className="status-bar__primary" data-activity={activity} data-running={animate} title={detail} aria-live="polite" aria-atomic="true">{primary}</span>
+  </>;
 
   const steps = <ul className="status-bar__steps" id={!embedded ? checklistId : undefined} aria-label="Task checklist" hidden={!embedded && !expanded}>
     {state.steps.map(step => <li key={step.id} className={`status-bar__step is-${step.status}`} aria-current={step.status === 'in_progress' ? 'step' : undefined}>

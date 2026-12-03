@@ -237,13 +237,13 @@ try {
     assert.equal(await page.locator('.chat').count(), 1, 'real SessionPane chat root');
   }));
 
-  await test('live operations replace Thinking with a muted text label', () => withPage({
+  await test('live operations replace Thinking with a short label and matching icon', () => withPage({
     viewport: { width: 390, height: 844 }, setup: () => { world.sessionStatus = 'running'; },
   }, async ({ page, shot, ui: u }) => {
     const expectActivity = async (label, activity) => {
       await u.strip.getByText(label, { exact: true }).waitFor();
       assert.equal(await u.strip.locator(`.status-bar__primary[data-activity="${activity}"]`).textContent(), label);
-      assert.equal(await u.strip.locator('.status-bar__message svg').count(), 0);
+      assert.equal(await u.strip.locator(`.status-bar__glyph[data-activity="${activity}"] svg`).isVisible(), true);
     };
     const refresh = () => page.evaluate(() => window.refreshExampleBootstrap());
     await expectActivity('Thinking', 'thinking');

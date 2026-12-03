@@ -210,7 +210,7 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
     activity = 'approval';
   } else if (explicit && running) {
     primary = explicit.step;
-    activity = 'progress';
+    activity = operation?.activity ?? 'progress';
     const progress = explicit.progress ? `Step ${explicit.progress.current} of ${explicit.progress.total}` : undefined;
     secondary = [progress, explicit.detail, operation?.description ?? operation?.label, subagents.length ? subagents.join(', ') : undefined,
       agents.length ? `${agents.length} agent${agents.length === 1 ? '' : 's'} active` : undefined].filter(Boolean).join(' · ') || undefined;

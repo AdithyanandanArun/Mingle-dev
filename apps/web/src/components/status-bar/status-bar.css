@@ -59,3 +59,19 @@
 @media (max-width: 420px) {
   .status-bar__task-progress { display: none; }
 }
+
+@supports (background-clip: text) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .status-bar__primary[data-running="true"] {
+      background: linear-gradient(105deg, currentColor 40%, var(--fg-0) 50%, currentColor 60%) 100% / 260% 100% no-repeat;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: status-text-wave 2.8s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes status-text-wave {
+  0%, 12% { background-position: 100% 50%; }
+  76%, 100% { background-position: 0 50%; }
+}
