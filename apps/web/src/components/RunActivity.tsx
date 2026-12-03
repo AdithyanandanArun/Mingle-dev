@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { Bot, ChevronRight, CircleAlert, FileCode2, Globe2, LoaderCircle, Search, Terminal, Wrench } from 'lucide-react';
+import { Bot, ChevronDown, ChevronRight, CircleAlert, FileCode2, Globe2, LoaderCircle, Search, Terminal, Wrench } from 'lucide-react';
 import type { SessionRun, ToolCall, ToolCategory } from '@mingle/contracts';
 import { api } from '../lib/api';
 import { cx } from '../lib/format';
@@ -146,7 +146,24 @@ function ToolDetail({ node, activeRun, onFull }: { node: ToolNode; activeRun: bo
   );
 }
 
-export function RunActivity({ run, initialCalls }: { run: SessionRun; initialCalls: ToolCall[] }) {
+/** Keep an open inspector mounted through completion so it retains fetched output and focus. */
+export function useRunActivityDock(runs: readonly SessionRun[], activeRunId?: string, sessionId?: string) {
+  const [openedRunId, setOpenedRunId] = useState<string>();
+  useEffect(() => { setOpenedRunId(undefined); }, [sessionId]);
+  useEffect(() => {
+    if (activeRunId) setOpenedRunId((previous) => previous === activeRunId ? previous : undefined);
+  }, [activeRunId]);
+  const dockedRun = runs.find((run) => run.id === (activeRunId ?? openedRunId));
+  const onOpenChange = useCallback((runId: string, open: boolean) => {
+    setOpenedRunId((previous) => open ? runId : previous === runId ? undefined : previous);
+  }, []);
+  return { dockedRun, onOpenChange };
+}
+
+export function RunActivity({ run, initialCalls, liveStatus, onOpenChange }: {
+  run: SessionRun; initialCalls: ToolCall[]; liveStatus?: ReactNode; onOpenChange?: (runId: string, open: boolean) => void;
+}) {
+  const docked = Boolean(onOpenChange);
   const [now, setNow] = useState(() => Date.now());
   const [calls, setCalls] = useState<readonly ToolCall[]>(() => initialCalls);
   const [loading, setLoading] = useState(false);
@@ -171,6 +188,7 @@ export function RunActivity({ run, initialCalls }: { run: SessionRun; initialCal
   const onToggle = (event: SyntheticEvent<HTMLDetailsElement>): void => {
     if (event.target !== event.currentTarget) return;
     expanded.current = event.currentTarget.open;
+    onOpenChange?.(run.id, expanded.current);
     if (!event.currentTarget.open) {
       requestGeneration.current += 1;
       requested.current = false;
@@ -178,6 +196,7 @@ export function RunActivity({ run, initialCalls }: { run: SessionRun; initialCal
       return;
     }
     if (requested.current) return;
+    setNow(Date.now());
     requested.current = true;
     const generation = ++requestGeneration.current;
     setLoading(true);
@@ -192,16 +211,22 @@ export function RunActivity({ run, initialCalls }: { run: SessionRun; initialCal
     }).finally(() => { if (generation === requestGeneration.current) setLoading(false); });
   };
 
-  if (run.status === 'running' && !run.toolCount && !tree.length) return null;
+  if (!docked && run.status === 'running' && !run.toolCount && !tree.length) return null;
 
   return (
-    <details className={cx('run-activity', `is-${run.status}`)} onToggle={onToggle}>
+    <details className={cx('run-activity', `is-${run.status}`, docked && 'run-activity--live')} data-run-id={docked ? run.id : undefined} onToggle={onToggle}>
       <summary className="run-activity__summary">
-        <span className="run-activity__status">{runStatusLabel(run, elapsed)}</span>
-        {summary.length ? <span className="run-activity__counts" title={summary.join(' · ')}>{summary.join(' · ')}</span> : null}
+        {docked ? <>{liveStatus ?? <span className="run-activity__status">{runStatusLabel(run, elapsed)}</span>}<span className="sr-only">, run details</span><ChevronDown className="run-activity__chevron" size={14} aria-hidden="true" /></> : <>
+          <span className="run-activity__status">{runStatusLabel(run, elapsed)}</span>
+          {summary.length ? <span className="run-activity__counts" title={summary.join(' · ')}>{summary.join(' · ')}</span> : null}
+        </>}
       </summary>
       <div className="run-activity__body">
-        {!run.toolCount && !tree.length ? <p className="run-activity__empty">No tool calls were reported for this run.</p> : null}
+        {docked ? <div className="run-activity__chips">
+          {run.status === 'running' && elapsed !== null ? <span aria-live="off">Elapsed {formatElapsed(elapsed)}</span> : null}
+          {summary.map((fact) => <span key={fact}>{fact}</span>)}
+        </div> : null}
+        {!loading && !run.toolCount && !tree.length ? <p className="run-activity__empty">{run.status === 'running' ? 'No tool calls yet.' : 'No tool calls were reported for this run.'}</p> : null}
         {loading ? <span className="run-tool__loading"><LoaderCircle size={13} className="run-tool__spin" /> Loading run activity…</span> : null}
         {loadError ? <span className="run-tool__load-error"><CircleAlert size={13} /> Could not refresh the full tool list. Showing available activity.</span> : null}
         {tree.length ? <div className="run-activity__tools">{tree.map(node => <ToolDetail key={node.call.id} node={node} activeRun={run.status === 'running'} onFull={acceptFull} />)}</div> : !loading && run.toolCount > 0 ? <p className="run-activity__empty">Tool details are not included in the current snapshot.</p> : null}

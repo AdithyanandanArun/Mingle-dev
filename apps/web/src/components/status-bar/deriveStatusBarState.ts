@@ -12,6 +12,7 @@ export interface StatusBarState {
   running: boolean;
   steps: StatusBarStep[];
   live?: { primary: string; activity: ActivityKind };
+  activeRunId?: string;
 }
 
 export interface StatusBarInput {
@@ -259,5 +260,5 @@ export function deriveStatusBarState(input: StatusBarInput): StatusBarState | nu
       live = conversation;
     }
   }
-  return { primary, secondary, activity, running, steps: unfinished ? steps : [], live };
+  return { primary, secondary, activity, running, steps: unfinished ? steps : [], live, activeRunId: activeRun?.id };
 }

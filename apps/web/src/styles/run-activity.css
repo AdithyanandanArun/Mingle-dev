@@ -31,6 +31,39 @@
 .run-activity__empty { margin: 0; color: var(--fg-3); font-size: max(11px, calc(11px * var(--font-scale))); }
 .run-activity__tools { display: grid; gap: 5px; }
 
+.run-activity--live > .run-activity__summary {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 6px 0 0;
+  border-radius: 6px;
+  flex-wrap: nowrap;
+}
+.run-activity--live > .run-activity__summary:hover { background: var(--bg-hover); }
+.run-activity--live > .run-activity__summary .chat-live-status { flex: 1; }
+.run-activity__chevron { flex: none; color: var(--fg-3); transition: transform 120ms ease; }
+.run-activity--live[open] > .run-activity__summary .run-activity__chevron { transform: rotate(180deg); }
+.run-activity--live > .run-activity__body {
+  max-height: min(400px, 48dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-block: 4px 2px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+.run-activity--live > .run-activity__body > .run-activity__tools {
+  gap: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+.run-activity--live > .run-activity__body > .run-activity__tools > .run-tool + .run-tool { border-block-start: 1px solid var(--line-soft); }
+.run-activity--live .run-tool__summary:hover { background: var(--bg-hover); }
+
+@media (prefers-reduced-motion: reduce) {
+  .run-activity__chevron { transition: none; }
+}
+
 .run-tool {
   min-width: 0;
   border: 0;
