@@ -41,7 +41,7 @@ export class Hub {
     this.heartbeat.unref();
   }
 
-  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, security: Pick<Security, 'checkWebSocket'> = this.security): void {
     const reject = (status: number, text: string) => {
       socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       socket.destroy();
@@ -49,7 +49,7 @@ export class Hub {
     let pathname = '';
     try { pathname = new URL(req.url ?? '/', 'http://relay.local').pathname; } catch { return reject(400, 'Bad Request'); }
     if (pathname !== '/ws') return reject(404, 'Not Found');
-    const verdict = this.security.checkWebSocket(req);
+    const verdict = security.checkWebSocket(req);
     if (!verdict.ok) {
       this.log('warn', `Rejected WebSocket upgrade: ${verdict.reason}`);
       return reject(403, 'Forbidden');

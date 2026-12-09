@@ -12,6 +12,7 @@ import { ProviderUpdateService } from './provider-update/service.ts';
 import { buildRouter, type Services } from './routes.ts';
 import { SessionRuntime, type RuntimeOptions } from './runtime.ts';
 import { Security } from './security.ts';
+import { RemoteAccess, type RemoteAccessSecurity } from './remote-access.ts';
 import { serveStatic } from './static.ts';
 import { Store } from './store.ts';
 import { TaskService } from './tasks.ts';
@@ -345,24 +346,42 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
     res.end(res.req?.method === 'HEAD' ? undefined : payload);
   };
 
-  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse, remote?: RemoteAccessSecurity) => {
     try {
       if (closing) return send(res, 503, { error: 'Mingle is shutting down.' });
-      const verdict = security.checkHttp(req);
+      if (remote) {
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        res.setHeader('Vary', 'Tailscale-User-Login');
+      }
+      const verdict = (remote ?? security).checkHttp(req);
       if (!verdict.ok) return send(res, 403, { error: verdict.reason ?? 'Forbidden' });
       const url = new URL(req.url ?? '/', 'http://mingle.local');
+      if (url.pathname === '/api/remote-access') {
+        if (remote) return req.method === 'GET'
+          ? send(res, 200, { state: 'client' })
+          : send(res, 403, { error: 'Change remote access on the Mingle host.' });
+        if (!security.checkLocalControl(req).ok) return send(res, 403, { error: 'Open Mingle locally to manage remote access.' });
+        if (req.method === 'GET') return send(res, 200, remoteAccess.snapshot());
+        if (req.method === 'POST') return send(res, 200, await remoteAccess.start());
+        if (req.method === 'DELETE') return send(res, 200, await remoteAccess.stop());
+        return send(res, 405, { error: 'Method not allowed' });
+      }
+      if (remote && /^\/api\/(?:team|browser|progress|memory|subagents)\/mcp$/.test(url.pathname)) {
+        return send(res, 403, { error: 'Provider tool endpoints are local to the Mingle host.' });
+      }
       if (url.pathname === '/api/team/mcp') return await teamMcp.handle(req, res);
       if (url.pathname === '/api/browser/mcp') return await browserMcp.handle(req, res);
       if (url.pathname === '/api/progress/mcp') return await progressMcp.handle(req, res);
       if (url.pathname === '/api/memory/mcp') return await memoryMcp.handle(req, res);
       if (url.pathname === '/api/subagents/mcp') return await subagentMcp.handle(req,res);
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-        if (await handleAttachmentRequest(attachments, req, res, url)) return;
+        if (await handleAttachmentRequest(attachments, req, res, url, { cacheContent: !remote })) return;
         const reply = await dispatch(req, res, url);
         return send(res, reply.status, reply.body);
       }
       if (url.pathname === '/ws' || url.pathname === '/ws/browser') return send(res, 426, { error: 'WebSocket upgrade required' });
-      if (config.webDistDir && (await serveStatic(config.webDistDir, req, res, config.csp))) return;
+      const remoteCsp = remote && config.csp?.replace(/connect-src [^;]+/, (directive) => `${directive} ${remote.origin.replace('https:', 'wss:')}`);
+      if (config.webDistDir && (await serveStatic(config.webDistDir, req, res, remoteCsp || config.csp))) return;
       if (res.headersSent) return;
       send(res, 404, { error: config.webDistDir ? 'Not found' : 'The web app is not built. Run `pnpm build` or use the Vite dev server on port 5173.' });
     } catch (error) {
@@ -376,16 +395,21 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
     }
   };
 
-  const server = createServer((req, res) => { void handle(req, res); });
-  server.on('upgrade', (req, socket, head) => {
-    let pathname: string;
-    try { pathname = new URL(req.url ?? '/', 'http://mingle.local').pathname; } catch { socket.destroy(); return; }
-    if (pathname === '/ws/browser') browser.handleUpgrade(req, socket, head, security);
-    else hub.handleUpgrade(req, socket, head);
-  });
-  server.on('clientError', (_error, socket) => socket.destroy());
-  server.requestTimeout = 60_000;
-  server.headersTimeout = 20_000;
+  const createRuntimeServer = (remote?: RemoteAccessSecurity) => {
+    const listener = createServer((req, res) => { void handle(req, res, remote); });
+    listener.on('upgrade', (req, socket, head) => {
+      let pathname: string;
+      try { pathname = new URL(req.url ?? '/', 'http://mingle.local').pathname; } catch { socket.destroy(); return; }
+      if (pathname === '/ws/browser') browser.handleUpgrade(req, socket, head, remote ?? security);
+      else hub.handleUpgrade(req, socket, head, remote ?? security);
+    });
+    listener.on('clientError', (_error, socket) => socket.destroy());
+    listener.requestTimeout = 60_000;
+    listener.headersTimeout = 20_000;
+    return listener;
+  };
+  const server = createRuntimeServer();
+  const remoteAccess = new RemoteAccess(createRuntimeServer, Boolean(config.webDistDir), options.env);
   hub.start();
 
   let initialized: Promise<void> | null = null;
@@ -438,6 +462,7 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
       runtime.beginShutdown();
       closing ??= (async () => {
         setupLifecycle.abort();
+        await remoteAccess.close();
         providers.closeUsageOverview();
         workflows.close();
         await providerUpdates.close();

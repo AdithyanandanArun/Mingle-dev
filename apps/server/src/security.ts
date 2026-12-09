@@ -75,6 +75,16 @@ export class Security {
     return { ok: true };
   }
 
+  checkLocalControl(req: IncomingMessage): Verdict {
+    if (!isLoopbackHost(req.socket.remoteAddress ?? '') || !req.headers.host
+      || !isLoopbackHost(splitHost(req.headers.host)?.hostname ?? '')
+      || req.headers.forwarded !== undefined || req.headers['x-forwarded-host'] !== undefined
+      || req.headers['tailscale-user-login'] !== undefined) return { ok: false };
+    const origin = req.headers.origin;
+    if (origin && !isLoopbackHost(splitHost(origin.replace(/^http:\/\//, ''))?.hostname ?? '')) return { ok: false };
+    return this.checkHttp(req);
+  }
+
   checkWebSocket(req: IncomingMessage): Verdict {
     const host = this.checkHost(req.headers.host);
     if (!host.ok) return host;

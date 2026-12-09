@@ -254,7 +254,7 @@ export class BrowserService {
     return entry.describe();
   }
 
-  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, security: Security): void {
+  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, security: Pick<Security, 'checkWebSocket'>): void {
     if (this.closing) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       socket.destroy();

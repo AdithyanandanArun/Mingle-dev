@@ -28,7 +28,7 @@ function uploadName(req: IncomingMessage, url: URL): string | undefined {
  * Binary attachment endpoints. They bypass the JSON router because bodies are streamed and downloads are raw bytes.
  * Returns false for any other path so the caller continues to the ordinary API.
  */
-export async function handleAttachmentRequest(service: AttachmentService, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+export async function handleAttachmentRequest(service: AttachmentService, req: IncomingMessage, res: ServerResponse, url: URL, { cacheContent = true }: { cacheContent?: boolean } = {}): Promise<boolean> {
   const method = (req.method ?? 'GET').toUpperCase();
   const upload = /^\/api\/(sessions|groups)\/([^/]+)\/attachments$/.exec(url.pathname);
   if (upload) {
@@ -56,7 +56,7 @@ export async function handleAttachmentRequest(service: AttachmentService, req: I
     if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
     const id = decodeURIComponent(content[1]!);
     if (!ATTACHMENT_ID.test(id)) throw new HttpError(404, 'Not found');
-    await service.serve(req, res, id, url.searchParams.get('download') === 'true');
+    await service.serve(req, res, id, url.searchParams.get('download') === 'true', cacheContent);
     return true;
   }
   const single = /^\/api\/attachments\/([^/]+)$/.exec(url.pathname);

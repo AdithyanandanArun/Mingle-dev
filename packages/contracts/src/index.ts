@@ -338,3 +338,4 @@ export * from './team-orchestration';
 export * from './progress';
 export * from './progress-board';
 export * from './project-memory';
+export * from './remote-access';

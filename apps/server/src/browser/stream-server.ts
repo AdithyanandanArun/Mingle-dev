@@ -58,7 +58,7 @@ export class BrowserStreamServer {
     this.heartbeat.unref();
   }
 
-  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, security: Security): void {
+  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, security: Pick<Security, 'checkWebSocket'>): void {
     const reject = (status: number, text: string) => {
       socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       socket.destroy();

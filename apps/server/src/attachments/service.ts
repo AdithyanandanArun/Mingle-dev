@@ -326,7 +326,7 @@ export class AttachmentService {
 
   // ---------------------------------------------------------------- serving
 
-  async serve(req: IncomingMessage, res: ServerResponse, id: string, download: boolean): Promise<void> {
+  async serve(req: IncomingMessage, res: ServerResponse, id: string, download: boolean, cacheContent = true): Promise<void> {
     const row = ID_PATTERN.test(id) ? this.repo.getRow(id) : undefined;
     const visible = row ? this.repo.scopeVisible(row.scopeKind, row.scopeId) : null;
     if (!row || !visible || visible.projectId !== row.projectId) throw notFound('Attachment not found');
@@ -342,7 +342,7 @@ export class AttachmentService {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'none'; sandbox");
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Cache-Control', cacheContent ? 'private, max-age=3600' : 'no-store');
     res.setHeader('ETag', `"${row.sha256}"`);
     if (req.method === 'HEAD') { await handle.close(); res.end(); return; }
     const stream = handle.createReadStream();
