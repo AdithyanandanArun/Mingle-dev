@@ -367,3 +367,9 @@
   .msg__bubble { max-width: 88%; }
   .composer-wrap { padding-block: 6px 15px; }
 }
+
+@media (max-width: 540px) and (pointer: coarse) {
+  .composer__input { font-size: max(16px, calc(14px * var(--font-scale))); }
+  .composer__send .sendbtn { width: 44px; height: 44px; }
+  .composer__send :is(.composer__context-button, .attachment-drafts__button) { min-width: 40px; min-height: 40px; }
+}

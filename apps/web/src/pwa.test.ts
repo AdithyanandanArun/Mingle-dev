@@ -73,7 +73,8 @@ describe('install metadata', () => {
   });
 
   it('links the manifest, Apple install metadata and safe-area-aware viewport from the document', () => {
-    expect(indexHtml).toContain('<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />');
+    const viewport = /<meta name="viewport" content="([^"]+)"/.exec(indexHtml)?.[1]?.split(/,\s*/);
+    expect(viewport).toEqual(expect.arrayContaining(['width=device-width', 'viewport-fit=cover', 'interactive-widget=resizes-content']));
     expect(indexHtml).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
     expect(indexHtml).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />');
     expect(indexHtml).toContain('<meta name="apple-mobile-web-app-capable" content="yes" />');

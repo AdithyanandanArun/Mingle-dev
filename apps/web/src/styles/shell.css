@@ -110,3 +110,8 @@
 .sitem__unread { width: 5px; height: 5px; border-radius: 50%; background: var(--fg-0); flex: none; }
 .sitem.is-unread .sitem__text strong { color: var(--fg-0); font-weight: 550; }
 @media (hover: none) { .sitem__actions { opacity: 1; } }
+
+@media (max-width: 540px) and (pointer: coarse) {
+  .sitem-row .sitem { padding-inline-end: 52px; }
+  .sitem-row .sitem__actions { width: 44px; height: 44px; bottom: 8px; }
+}
