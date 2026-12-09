@@ -479,6 +479,33 @@ a.ibtn.is-disabled { opacity: 0.4; pointer-events: none; }
   .form-row { grid-template-columns: 1fr; }
 }
 
+/* Phone-sized conversation surfaces keep the transcript and controls reachable. */
+@media (max-width: 540px) {
+  .header { min-height: 48px; padding-inline: 8px; }
+  .header__burger { width: 42px; height: 42px; }
+  .header__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat__inner { padding: 16px 12px 8px; gap: 20px; }
+  .composer-wrap { padding: 4px 8px max(8px, env(safe-area-inset-bottom)); }
+  .composer__input { padding: 12px 13px 6px; }
+  .composer__bar { align-items: flex-end; gap: 5px; padding: 4px 6px 7px; }
+  .composer__meta { gap: 2px; }
+  .composer__controls { gap: 2px; }
+  .composer__select { max-width: min(132px, 34vw); padding-inline: 5px 18px; }
+  .composer__select--model { max-width: min(150px, 38vw); }
+  .composer__send { gap: 4px; }
+  .msg__bubble { max-width: 94%; }
+}
+
+@media (pointer: coarse) {
+  .sidebar__toolbar .ibtn { width: 44px; height: 44px; }
+  .sidebar__search { min-height: 44px; }
+  .sitem { min-height: 60px; }
+  .sitem__actions { width: 40px; height: 40px; }
+  .header__burger { min-width: 44px; min-height: 44px; }
+  .composer__plan-toggle, .composer__select { min-height: 40px; }
+  .composer__details summary { width: 40px; height: 40px; }
+}
+
 /* Grid children must be allowed to shrink so long paths never force horizontal scroll. */
 .stack, .card, .form, .drawer__body, .settings, .sec, .prow__main { grid-template-columns: minmax(0, 1fr); }
 .stack > *, .card > *, .form > *, .settings > *, .sec > * { min-width: 0; }
