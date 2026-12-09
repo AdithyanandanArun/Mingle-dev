@@ -6,7 +6,7 @@ import type { DelegatedSubagent, StartSubagent } from '@mingle/contracts';
 import type { AccountState, AccountConnection, AccountPreferences, SavedAccountPreferences, AttachmentRef, NativeActionCatalog } from '@mingle/contracts';
 import type { ProjectCollaborationSnapshot, SendTeamChatMessage, TeamChatSnapshot, TeamChatMessage } from '@mingle/contracts';
 import type { ProgressBoardResponse, RunReviewEvidence } from '@mingle/contracts';
-import type { AppUpdateInfo, SessionWorkflow, StartSessionWorkflowInput, ResumeSessionWorkflowInput, ProviderUpdateInfo, ProviderUpdatesSnapshot } from '@mingle/contracts';
+import type { AppUpdateInfo, RemoteAccessState, SessionWorkflow, StartSessionWorkflowInput, ResumeSessionWorkflowInput, ProviderUpdateInfo, ProviderUpdatesSnapshot } from '@mingle/contracts';
 import type { AccountUsageProvider, ProviderAccountUsageSnapshot, ProviderResetResult, RedeemProviderResetInput } from '@mingle/contracts';
 import type {
   ContextCompactionResult as ContractContextCompactionResult,
@@ -125,6 +125,8 @@ const dispatchLocalEvent = (name: string, detail: unknown): void => {
 };
 
 export const api = {
+  remoteAccess: (signal?: AbortSignal) => json<RemoteAccessState>('/api/remote-access', 'GET', undefined, signal),
+  setRemoteAccess: (enabled: boolean) => json<RemoteAccessState>('/api/remote-access', enabled ? 'POST' : 'DELETE'),
   account: (signal?: AbortSignal) => json<AccountState>('/api/account', 'GET', undefined, signal),
   accountConnection: (connection: AccountConnection) => json<AccountState>('/api/account/connection', 'PUT', connection),
   accountSignIn: () => json<AccountState>('/api/account/sign-in', 'POST', {}),

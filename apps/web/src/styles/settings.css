@@ -152,3 +152,17 @@
 .app-update-install code { font: max(11px, calc(11px * var(--font-scale))) var(--font-mono); color: var(--fg-1); overflow-wrap: anywhere; }
 .app-update-install a { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-1); font-size: max(11px, calc(11px * var(--font-scale))); }
 .app-update-notice__manual { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 5px; }
+
+.settings-remote__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.settings-remote__head .settings-provider__state { flex-shrink: 0; }
+.settings-remote__link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; }
+.settings-remote__link > div { min-width: 0; flex: 1 1 240px; }
+.settings-remote__link .mono { color: var(--fg-0); overflow-wrap: anywhere; }
+.settings-remote__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 16px; }
+.settings-remote__note, .settings-remote__link p, .settings-remote__actions p, .settings-remote__install p { color: var(--fg-2); font-size: var(--text-sm); line-height: 1.55; }
+.settings-remote__install { padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.settings-remote__install h3 { margin-bottom: 8px; color: var(--fg-0); font-size: var(--text-md); }
+.settings-remote__install p + p { margin-top: 6px; }
+@media (pointer: coarse) {
+  .settings-remote__actions .btn, .settings-remote__link .btn { min-height: 44px; }
+}

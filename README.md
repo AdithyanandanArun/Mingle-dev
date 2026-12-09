@@ -186,6 +186,7 @@ Built with **React · TypeScript · Vite · Node.js · WebSockets · SQLite · E
 | --- | --- |
 | [Onboarding](ONBOARDING.md) | Installation, first session, accounts, and contributor setup |
 | [Group sessions](docs/group-sessions.md) | Agent roles, routing, tasks, handoffs, and recovery |
+| [Remote access](docs/tailscale-remote-access.md) | Open Mingle from your phone over Tailscale and add it to your home screen |
 | [Shared browser](docs/shared-browser.md) | Browser setup, human/agent control, and platform limits |
 | [Provider updates](docs/provider-updates.md) | Native catalogs, startup release checks, and explicit safe CLI updates |
 | [Project memory](docs/project-memory.md) | Autonomous project knowledge, provenance, retrieval, and team synchronization |
