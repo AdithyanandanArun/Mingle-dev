@@ -12,7 +12,7 @@ import { ProviderUpdateService } from './provider-update/service.ts';
 import { buildRouter, type Services } from './routes.ts';
 import { SessionRuntime, type RuntimeOptions } from './runtime.ts';
 import { Security } from './security.ts';
-import { RemoteAccess, type RemoteAccessSecurity } from './remote-access.ts';
+import { REMOTE_ACCESS_LOGIN_KEY, RemoteAccess, type RemoteAccessSecurity } from './remote-access.ts';
 import { serveStatic } from './static.ts';
 import { Store } from './store.ts';
 import { TaskService } from './tasks.ts';
@@ -363,7 +363,7 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
         if (!security.checkLocalControl(req).ok) return send(res, 403, { error: 'Open Mingle locally to manage remote access.' });
         if (req.method === 'GET') return send(res, 200, remoteAccess.snapshot());
         if (req.method === 'POST') return send(res, 200, await remoteAccess.start());
-        if (req.method === 'DELETE') return send(res, 200, await remoteAccess.stop());
+        if (req.method === 'DELETE') return send(res, 200, await remoteAccess.disable());
         return send(res, 405, { error: 'Method not allowed' });
       }
       if (remote && /^\/api\/(?:team|browser|progress|memory|subagents)\/mcp$/.test(url.pathname)) {
@@ -409,7 +409,10 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
     return listener;
   };
   const server = createRuntimeServer();
-  const remoteAccess = new RemoteAccess(createRuntimeServer, Boolean(config.webDistDir), options.env);
+  const remoteAccess = new RemoteAccess(createRuntimeServer, Boolean(config.webDistDir), {
+    read: () => store.getMeta(REMOTE_ACCESS_LOGIN_KEY) || null,
+    write: (login) => store.setMeta(REMOTE_ACCESS_LOGIN_KEY, login),
+  }, options.env);
   hub.start();
 
   let initialized: Promise<void> | null = null;
@@ -455,6 +458,7 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
         void providers.list().then(() => { if (!setupLifecycle.signal.aborted) subagents.recover(); }).catch((error) => log('warn', 'Subagent recovery diagnostics failed', error));
       }
       sessionResume.start(setupLifecycle.signal);
+      remoteAccess.restore();
       return address();
     },
     address,

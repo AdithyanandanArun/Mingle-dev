@@ -7,7 +7,7 @@ Mingle runs on your computer. Your phone opens the same workspace in a browser, 
 3. On the computer, open **Settings → Remote access → Enable Tailscale access**. Copy the HTTPS link and open it on your phone.
 4. On iPhone, tap **Share → Add to Home Screen** in Safari. On Android, open Chrome’s menu and choose **Add to Home screen** or **Install app**.
 
-Keep the computer awake, connected to Tailscale, and running Mingle. Use **Turn off remote access** on the computer to disconnect remote browsers. Remote access starts off each time Mingle launches. Once enabled again, the home-screen link still works if the computer’s Tailscale hostname stays the same.
+Keep the computer awake, connected to Tailscale, and running Mingle. Use **Turn off remote access** on the computer to disconnect remote browsers. After you enable access, Mingle restores it at startup for the same Tailscale account. Your home-screen link stays the same as long as the computer keeps its Tailscale hostname. If your computer waits at a sign-in screen after reboot, Mingle starts after desktop sign-in.
 
 ## If setup fails
 

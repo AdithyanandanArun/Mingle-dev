@@ -22,12 +22,23 @@ describe.skipIf(process.platform === 'win32')('personal Tailscale gateway', () =
   let gatewayFile: string;
   let conflictFile: string;
   let pidFile: string;
+  let statusFile: string;
+
+  const boot = () => startTestApp({
+    dataDir: path.join(root, 'data'), keepData: true, webDistDir: root,
+    env: { ...process.env, PATH: `${root}:${process.env.PATH ?? ''}` },
+  });
+  const restart = async () => {
+    await app.cleanup();
+    app = await boot();
+  };
 
   beforeEach(async () => {
     root = tmpDir('mingle-tailscale-test-');
     gatewayFile = path.join(root, 'target');
     conflictFile = path.join(root, 'conflict');
     pidFile = path.join(root, 'pid');
+    statusFile = path.join(root, 'status');
     writeFileSync(path.join(root, 'index.html'), '<!doctype html><title>Example workspace</title>');
     // This disposable CLI fixture emulates Serve's foreground config and process lifetime.
     writeFileSync(path.join(root, 'tailscale'), `#!/usr/bin/env node
@@ -36,8 +47,10 @@ const [command, ...args] = process.argv.slice(2);
 const targetFile = ${JSON.stringify(gatewayFile)};
 const conflictFile = ${JSON.stringify(conflictFile)};
 const pidFile = ${JSON.stringify(pidFile)};
+const statusFile = ${JSON.stringify(statusFile)};
 if (command === 'status' && args[0] === '--json') {
-  console.log(JSON.stringify({ BackendState: 'Running', Self: { DNSName: '${host.split(':')[0]}.', UserID: 7 }, User: { 7: { LoginName: '${login}' } } }));
+  const status = fs.existsSync(statusFile) ? JSON.parse(fs.readFileSync(statusFile, 'utf8')) : {};
+  console.log(JSON.stringify({ BackendState: 'Running', Self: { DNSName: '${host.split(':')[0]}.', UserID: 7 }, User: { 7: { LoginName: '${login}' } }, ...status }));
 } else if (command === 'serve' && args.join(' ') === 'status --json') {
   const config = fs.existsSync(conflictFile) ? { TCP: { 8443: { HTTPS: true } } }
     : fs.existsSync(targetFile) ? { Foreground: { example: { Web: { '${host}': { Handlers: { '/': { Proxy: fs.readFileSync(targetFile, 'utf8') } } } } } } } : {};
@@ -52,7 +65,7 @@ if (command === 'status' && args[0] === '--json') {
   process.exit(2);
 }
 `, { mode: 0o700 });
-    app = await startTestApp({ webDistDir: root, env: { ...process.env, PATH: `${root}:${process.env.PATH ?? ''}` } });
+    app = await boot();
   });
 
   afterEach(async () => {
@@ -107,6 +120,33 @@ if (command === 'status' && args[0] === '--json') {
     expect((await app.api('GET', '/api/bootstrap')).status).toBe(200);
   });
 
+  it('restores access after restart, retries a starting daemon, and remembers explicit disable', async () => {
+    expect((await app.api('POST', route)).json.state).toBe('on');
+    writeFileSync(statusFile, JSON.stringify({ BackendState: 'Starting' }));
+    await restart();
+    await waitFor(async () => (await app.api('GET', route)).json.retrying === true);
+    expect(existsSync(gatewayFile)).toBe(false);
+    rmSync(statusFile);
+    await waitFor(async () => (await app.api('GET', route)).json.state === 'on');
+    expect(JSON.parse((await rawRequest(gatewayPort(), 'GET', route, serveHeaders)).text)).toEqual({ state: 'client' });
+    expect((await app.api('DELETE', route)).json.state).toBe('off');
+    await restart();
+    expect((await app.api('GET', route)).json).toEqual({ state: 'off' });
+    expect(existsSync(gatewayFile)).toBe(false);
+  });
+
+  it('keeps access closed if the Tailscale login changes until the host explicitly enables it again', async () => {
+    expect((await app.api('POST', route)).json.state).toBe('on');
+    const otherLogin = 'another@example.invalid';
+    writeFileSync(statusFile, JSON.stringify({ User: { 7: { LoginName: otherLogin } } }));
+    await restart();
+    await waitFor(async () => (await app.api('GET', route)).json.state === 'error');
+    expect((await app.api('POST', route)).json).toMatchObject({ state: 'error', restoreOnStartup: true, retrying: false });
+    expect(existsSync(gatewayFile)).toBe(false);
+    expect((await app.api('DELETE', route)).json.state).toBe('off');
+    expect((await app.api('POST', route)).json).toEqual({ state: 'on', url: origin, login: otherLogin });
+  });
+
   it('keeps an existing Serve route intact and recovers from a foreground CLI exit', async () => {
     writeFileSync(conflictFile, '');
     expect((await app.api('POST', route)).json).toMatchObject({ state: 'error', message: expect.stringContaining('already in use') });
@@ -117,6 +157,6 @@ if (command === 'status' && args[0] === '--json') {
     process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGTERM');
     await waitFor(async () => (await app.api('GET', route)).json.state === 'error');
     await expect(rawRequest(port, 'GET', '/', serveHeaders)).rejects.toThrow();
-    expect((await app.api('POST', route)).json.state).toBe('on');
+    await waitFor(async () => (await app.api('GET', route)).json.state === 'on');
   });
 });

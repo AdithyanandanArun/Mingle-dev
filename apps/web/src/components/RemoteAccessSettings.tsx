@@ -47,6 +47,7 @@ export function RemoteAccessSettings() {
   const enabled = access?.state === 'on';
   const starting = access?.state === 'starting';
   const remote = access?.state === 'client';
+  const failed = access?.state === 'error' ? access : null;
   return <section className="settings-page__section" aria-labelledby="remote-access-title">
     <div className="settings-page__section-head settings-remote__head">
       <div>
@@ -54,7 +55,7 @@ export function RemoteAccessSettings() {
         <p>Use this computer’s Mingle sessions from your phone through Tailscale.</p>
       </div>
       {access && !remote ? <span className={enabled ? 'settings-provider__state is-ready' : 'settings-provider__state'} role="status">
-        <i aria-hidden="true" />{enabled ? 'On' : starting || busy ? 'Connecting…' : access.state === 'error' ? 'Setup needed' : 'Off'}
+        <i aria-hidden="true" />{enabled ? 'On' : starting || busy ? 'Connecting…' : failed?.retrying ? 'Reconnecting…' : failed ? 'Setup needed' : 'Off'}
       </span> : null}
     </div>
     {error || access?.state === 'error' ? <InlineError>{error ?? (access?.state === 'error' ? access.message : '')}</InlineError> : null}
@@ -70,10 +71,11 @@ export function RemoteAccessSettings() {
         Install Tailscale on both devices and sign in with the same account. Enable MagicDNS and HTTPS certificates in your tailnet.
       </p>}
       <div className="settings-remote__actions">
+        {failed?.restoreOnStartup ? <Button busy={busy} onClick={() => void changeAccess(false)}>Turn off remote access</Button> : null}
         <Button variant={enabled ? 'secondary' : 'primary'} disabled={!access || starting} busy={busy} onClick={() => void changeAccess(!enabled)}>
-          {enabled ? 'Turn off remote access' : 'Enable Tailscale access'}
+          {enabled ? 'Turn off remote access' : failed?.restoreOnStartup ? 'Retry now' : 'Enable Tailscale access'}
         </Button>
-        <p>Keep Mingle running on the host. After restarting Mingle, turn access on again.</p>
+        <p>Once enabled, remote access reconnects when Mingle starts with the same Tailscale account.</p>
       </div>
     </>}
     {!access && !error ? <p className="settings-remote__note" role="status">Checking access…</p> : null}
