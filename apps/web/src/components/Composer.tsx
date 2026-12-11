@@ -103,14 +103,6 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
     setHistoryOpen(false);
     requestAnimationFrame(() => { const input = ref.current; input?.focus(); input?.setSelectionRange(0, 0); });
   };
-  const restoreHistoryDraft = () => {
-    const history = promptHistory.current;
-    if (history?.sessionId !== session.id || history.index < 0) return;
-    history.index = -1;
-    useMingle.getState().setDraft(session.id, history.draft);
-    setHistoryOpen(false);
-    requestAnimationFrame(() => ref.current?.focus());
-  };
   useEffect(() => {
     if (!historyOpen) return;
     const closeOutside = (event: PointerEvent) => { if (!historyWrap.current?.contains(event.target as Node)) setHistoryOpen(false); };
@@ -678,7 +670,8 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
               ((e.key === 'ArrowUp' && ((!draft && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) ||
                 (promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 && draft === promptHistory.current.items[promptHistory.current.index] && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0))) ||
                 (e.key === 'ArrowDown' && promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 &&
-                  !draft.includes('\n') && (e.currentTarget.selectionStart === 0 || e.currentTarget.selectionStart === draft.length) &&
+                  ((!draft.includes('\n') && (e.currentTarget.selectionStart === 0 || e.currentTarget.selectionStart === draft.length)) ||
+                    (draft.includes('\n') && e.currentTarget.selectionStart === draft.length)) &&
                   e.currentTarget.selectionStart === e.currentTarget.selectionEnd))) {
               if (!promptHistory.current || promptHistory.current.sessionId !== session.id) {
                 promptHistory.current = { sessionId: session.id, items: submittedPromptHistory(sessionMessages, session.id), index: -1, draft };
@@ -732,7 +725,6 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
               <button type="button" className="composer__context-button composer-history__trigger" aria-label="Prompt history" title="Choose a submitted prompt" aria-haspopup="listbox" aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}><History size={15} /></button>
               {historyOpen ? <div className="composer-history__menu" role="listbox" aria-label="Submitted prompts">
                 {promptHistoryItems.map((item, index) => <button type="button" role="option" aria-selected={false} className="composer-history__item" key={`${index}:${item.slice(0, 40)}`} onClick={() => recallPrompt(item)}>{item.replace(/\s+/g, ' ')}</button>)}
-                {promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 ? <button type="button" className="composer-history__restore" onClick={restoreHistoryDraft}>Restore my unsent draft</button> : null}
               </div> : null}
             </div> : null}
             <ContextUsage session={session} disabled={disabled} disabledReason={blocker ?? undefined} />
