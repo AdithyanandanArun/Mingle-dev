@@ -1,0 +1,9 @@
+.term-search { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 4px 10px; border-bottom: 1px solid var(--line-soft); background: var(--bg-panel); color: var(--fg-2); }
+.term-search > svg { flex: none; }
+.term-search input { flex: 1; width: 80px; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; outline: none; background: var(--bg-inset); color: var(--fg-0); font: inherit; font-size: var(--text-sm); }
+.term-search input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
+.term-search__count { flex: none; min-width: 76px; color: var(--fg-3); font-family: var(--font-mono); font-size: var(--text-2xs); text-align: right; }
+@media (max-width: 520px) {
+  .term-search { gap: 4px; padding-inline: 6px; }
+  .term-search__count { min-width: 48px; font-size: 10px; }
+}

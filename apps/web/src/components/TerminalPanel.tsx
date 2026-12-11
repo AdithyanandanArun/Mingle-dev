@@ -1,12 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { Eraser, RotateCw, Square, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eraser, RotateCw, Search, Square, X } from 'lucide-react';
 import { useMingle } from '../store/store';
 import { terminalBus } from '../store/terminalBus';
 import { Button, IconButton } from './ui';
 import { ScopeSwitch } from './context/scope';
+import { findTerminalMatches, MAX_TERMINAL_MATCHES, type TerminalMatch } from '../lib/terminalSearch';
+import '../styles/terminal-search.css';
 
 // The terminal sets its font size in JS, so it scales with the same setting as the CSS text sizes (14 is the 1x base).
 const scaledTerminalFont = (setting: number | undefined): number => Math.round(12.5 * ((setting ?? 14) / 14));
@@ -21,6 +23,16 @@ export default function TerminalPanel({ active }: { active: boolean }) {
   const alive = useRef(true);
   const setupFrame = useRef<number | null>(null);
   const disposeTerminal = useRef<(() => void) | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchQueryRef = useRef('');
+  const refreshSearchRef = useRef<() => void>(() => {});
+  const scheduleSearchRef = useRef<() => void>(() => {});
+  const searchOpenRef = useRef(false);
+  const searchTimer = useRef<number | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [matches, setMatches] = useState<TerminalMatch[]>([]);
+  const [matchIndex, setMatchIndex] = useState(0);
   activeRef.current = active;
   const status = useMingle((s) => s.terminal.status);
   const exitCode = useMingle((s) => s.terminal.exitCode);
@@ -30,6 +42,76 @@ export default function TerminalPanel({ active }: { active: boolean }) {
   const theme = useMingle((s) => s.boot?.settings.theme);
   const fontSize = useMingle((s) => s.boot?.settings.fontSize ?? 14);
   const hasProject = useMingle((s) => Boolean(s.activeProjectId));
+
+  const refreshSearch = useCallback(() => {
+    const t = term.current;
+    const query = searchQueryRef.current;
+    if (!searchOpenRef.current || !t) return;
+    if (!query) { setMatches([]); setMatchIndex(0); t.clearSelection(); return; }
+    const buffer = t.buffer.active;
+    const lines = Array.from({ length: buffer.length }, (_, row) => {
+      const line = buffer.getLine(row);
+      let text = '';
+      const columns: number[] = [];
+      const cellWidths: number[] = [];
+      for (let column = 0; column < t.cols; column += 1) {
+        const cell = line?.getCell(column);
+        if (!cell) continue;
+        const chars = cell.getChars();
+        const width = cell.getWidth();
+        if (width === 0) continue;
+        const value = chars || ' ';
+        text += value;
+        for (let index = 0; index < value.length; index += 1) { columns.push(column); cellWidths.push(width); }
+      }
+      while (text.endsWith(' ')) { text = text.slice(0, -1); columns.pop(); cellWidths.pop(); }
+      return { text, columns, cellWidths, isWrapped: line?.isWrapped ?? false };
+    });
+    setMatches(findTerminalMatches(lines, query, t.cols));
+  }, []);
+  refreshSearchRef.current = refreshSearch;
+
+  const scheduleSearchRefresh = useCallback(() => {
+    if (!searchOpenRef.current || !searchQueryRef.current) return;
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => { searchTimer.current = null; refreshSearchRef.current(); }, 100);
+  }, []);
+  scheduleSearchRef.current = scheduleSearchRefresh;
+
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+    refreshSearch();
+    setMatchIndex(0);
+  }, [searchQuery, refreshSearch]);
+
+  useEffect(() => {
+    searchOpenRef.current = searchOpen;
+    if (searchOpen) refreshSearch();
+    else { setMatches([]); setMatchIndex(0); term.current?.clearSelection(); }
+  }, [searchOpen, refreshSearch]);
+  useEffect(() => () => { if (searchTimer.current !== null) window.clearTimeout(searchTimer.current); }, []);
+
+  useEffect(() => {
+    const current = matches[matchIndex];
+    const t = term.current;
+    if (!searchOpen || !current || !t) { if (searchOpen && !matches.length) t?.clearSelection(); return; }
+    t.scrollToLine(current.row);
+    t.select(current.column, current.row, current.length);
+  }, [matches, matchIndex, searchOpen]);
+  useEffect(() => {
+    if (matchIndex !== 0 && (!matches.length || matchIndex >= matches.length)) setMatchIndex(0);
+  }, [matches, matchIndex]);
+
+  useEffect(() => {
+    if (searchOpen) requestAnimationFrame(() => searchInput.current?.focus());
+  }, [searchOpen]);
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    term.current?.focus();
+  };
+  const moveMatch = (direction: number) => setMatchIndex((current) => matches.length ? (current + direction + matches.length) % matches.length : 0);
 
   useEffect(() => {
     alive.current = true;
@@ -60,16 +142,28 @@ export default function TerminalPanel({ active }: { active: boolean }) {
       const fit = new FitAddon();
       t.loadAddon(fit);
       t.open(el);
+      t.attachCustomKeyEventHandler((event) => {
+        if (event.type === 'keydown' && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+          event.preventDefault();
+          setSearchOpen(true);
+          return false;
+        }
+        return true;
+      });
       fitRef.current = fit;
       term.current = t;
       const safeFit = () => { if (alive.current && activeRef.current && term.current === t) { try { fit.fit(); } catch { /* host not measurable yet */ } } };
       safeFit();
 
       const snapshot = terminalBus.snapshot();
-      if (snapshot) t.write(snapshot);
-      const off = terminalBus.subscribe((d) => (d === null ? t.reset() : t.write(d)));
+      if (snapshot) t.write(snapshot, () => refreshSearchRef.current());
+      const off = terminalBus.subscribe((d) => {
+        if (d === null) t.reset();
+        else t.write(d, () => scheduleSearchRef.current());
+        if (d === null) requestAnimationFrame(() => scheduleSearchRef.current());
+      });
       const dataSub = t.onData((d) => useMingle.getState().sendTerminalInput(d));
-      const resizeSub = t.onResize(({ cols, rows }) => useMingle.getState().resizeTerminal(cols, rows));
+      const resizeSub = t.onResize(({ cols, rows }) => { useMingle.getState().resizeTerminal(cols, rows); scheduleSearchRef.current(); });
       const ro = new ResizeObserver(() => safeFit());
       ro.observe(el);
 
@@ -119,12 +213,25 @@ export default function TerminalPanel({ active }: { active: boolean }) {
         <strong>Terminal</strong>
         <span className="term__label" title={label}>{label || 'not started'}</span>
         <span className="spacer" />
+        <IconButton label="Search terminal output" title="Find in terminal · Ctrl/⌘ F" onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}><Search size={14} /></IconButton>
         <ScopeSwitch compact />
         <IconButton label="Clear terminal output" title="Clear local output without stopping the shell" onClick={() => { terminalBus.clear(); term.current?.focus(); }}><Eraser size={14} /></IconButton>
         <IconButton label="Restart terminal in current scope" onClick={restart} disabled={connection !== 'online' || !hasProject} why={connection !== 'online' ? 'Disconnected' : 'No project'}><RotateCw size={14} /></IconButton>
         <IconButton label="Stop terminal" onClick={() => useMingle.getState().stopTerminal()} disabled={dead} why="Not running"><Square size={13} /></IconButton>
         <IconButton label="Hide terminal" onClick={() => useMingle.getState().toggleTerminal(false)}><X size={15} /></IconButton>
       </header>
+      {searchOpen ? <div className="term-search" role="search" aria-label="Find in terminal output">
+        <Search size={14} aria-hidden="true" />
+        <input ref={searchInput} aria-label="Search terminal output" placeholder="Find in terminal…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => {
+          if (event.key === 'Enter') { event.preventDefault(); moveMatch(event.shiftKey ? -1 : 1); }
+          else if (event.key === 'Escape') { event.preventDefault(); closeSearch(); }
+        }} />
+        <span className="term-search__count" aria-live="polite">{searchQuery ? (matches.length ? `${Math.min(matchIndex + 1, matches.length)} of ${matches.length}${matches.length === MAX_TERMINAL_MATCHES ? '+' : ''}` : 'No matches') : 'Type to search'}</span>
+        {searchQuery ? <IconButton label="Clear search" onClick={() => { setSearchQuery(''); searchInput.current?.focus(); }}><Eraser size={14} /></IconButton> : null}
+        <IconButton label="Previous match" disabled={!matches.length} onClick={() => moveMatch(-1)}><ChevronUp size={14} /></IconButton>
+        <IconButton label="Next match" disabled={!matches.length} onClick={() => moveMatch(1)}><ChevronDown size={14} /></IconButton>
+        <IconButton label="Close search" onClick={closeSearch}><X size={14} /></IconButton>
+      </div> : null}
       <div className="term__body">
         <div ref={host} className="term__host" />
         {dead ? (
