@@ -135,7 +135,6 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const fileMentionTrigger = useRef<FileMentionTrigger | null>(null);
   const filePickerRestoreCaret = useRef<number | null>(null);
   useEffect(() => { setAttachments([]); }, [session.id]);
-  useEffect(() => { promptHistory.current = null; }, [session.id]);
   const [usageOpen, setUsageOpen] = useState(false);
   const usageOpenRef = useRef(usageOpen);
   usageOpenRef.current = usageOpen;
