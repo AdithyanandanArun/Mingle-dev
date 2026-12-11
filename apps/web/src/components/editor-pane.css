@@ -1,0 +1,9 @@
+.editor__quote { flex: none; }
+
+@media (max-width: 720px) {
+  .editor__bar { flex-wrap: wrap; gap: 6px; }
+  .editor__path { flex: 1 1 45%; }
+  .editor__bar > .spacer { display: none; }
+  .editor__bar > .chip { font-size: var(--text-2xs); }
+  .editor__bar > .btn { min-height: 28px; padding-inline: 7px; }
+}
