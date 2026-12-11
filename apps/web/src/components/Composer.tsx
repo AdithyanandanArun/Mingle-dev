@@ -55,18 +55,14 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   useEffect(() => {
     if (!draftHydrated.current.has(session.id)) return;
     const timer = window.setTimeout(() => {
-      const history = promptHistory.current;
-      const persistedDraft = history?.sessionId === session.id && history.index >= 0 && draft === history.items[history.index] ? history.draft : draft;
-      try { saveDraft(session.id, persistedDraft); } catch { /* Drafts remain available in memory if browser storage fails. */ }
+      try { saveDraft(session.id, draft); } catch { /* Drafts remain available in memory if browser storage fails. */ }
     }, 350);
     return () => window.clearTimeout(timer);
   }, [session.id, draft]);
   useEffect(() => {
     const flush = () => {
       const current = useMingle.getState().drafts[session.id] ?? '';
-      const history = promptHistory.current;
-      const persistedDraft = history?.sessionId === session.id && history.index >= 0 && current === history.items[history.index] ? history.draft : current;
-      try { saveDraft(session.id, persistedDraft); } catch { /* Best effort lifecycle flush. */ }
+      try { saveDraft(session.id, current); } catch { /* Best effort lifecycle flush. */ }
     };
     window.addEventListener('pagehide', flush);
     return () => { window.removeEventListener('pagehide', flush); flush(); };
@@ -100,8 +96,10 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
       history = { sessionId: session.id, items: promptHistoryItems, index: -1, draft };
       promptHistory.current = history;
     }
-    history.index = history.items.indexOf(prompt);
-    useMingle.getState().setDraft(session.id, prompt);
+    const hasExistingDraft = Boolean(draft.trim());
+    history.index = hasExistingDraft ? -1 : history.items.indexOf(prompt);
+    const replacement = hasExistingDraft ? `${draft.trimEnd()}\n\n${prompt}` : prompt;
+    useMingle.getState().setDraft(session.id, replacement);
     setHistoryOpen(false);
     requestAnimationFrame(() => { const input = ref.current; input?.focus(); input?.setSelectionRange(0, 0); });
   };
@@ -680,7 +678,8 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
               ((e.key === 'ArrowUp' && ((!draft && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) ||
                 (promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 && draft === promptHistory.current.items[promptHistory.current.index] && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0))) ||
                 (e.key === 'ArrowDown' && promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 &&
-                  !draft.includes('\n') && e.currentTarget.selectionStart === draft.length && e.currentTarget.selectionEnd === draft.length))) {
+                  !draft.includes('\n') && (e.currentTarget.selectionStart === 0 || e.currentTarget.selectionStart === draft.length) &&
+                  e.currentTarget.selectionStart === e.currentTarget.selectionEnd))) {
               if (!promptHistory.current || promptHistory.current.sessionId !== session.id) {
                 promptHistory.current = { sessionId: session.id, items: submittedPromptHistory(sessionMessages, session.id), index: -1, draft };
               }
