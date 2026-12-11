@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, FileCode2, GitBranch, RefreshCw } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, FileCode2, GitBranch, RefreshCw, Search, ChevronLeft, ChevronDown } from 'lucide-react';
 import type { GitStatus } from '@mingle/contracts';
 import { api, errorMessage } from '../../lib/api';
 import { useActiveSession, useMingle } from '../../store/store';
@@ -17,8 +17,8 @@ const statusTone = (s: string): 'ok' | 'warn' | 'err' | 'info' | 'neutral' => {
   return c === 'A' || c === '?' ? 'ok' : c === 'D' ? 'err' : c === 'M' ? 'warn' : c === 'R' ? 'info' : 'neutral';
 };
 
-const DiffBlock = memo(function DiffBlock({ file, projectId, sessionId }: { file: DiffFile; projectId: string; sessionId: string | null }) {
-  const [open, setOpen] = useState(true);
+const DiffBlock = memo(function DiffBlock({ file, projectId, sessionId, defaultOpen }: { file: DiffFile; projectId: string; sessionId: string | null; defaultOpen: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const { present: bodyPresent, closing: bodyClosing } = usePresence(open);
   const [all, setAll] = useState(false);
   const shown = all ? file.lines : file.lines.slice(0, LINE_CAP);
@@ -59,25 +59,44 @@ export function Changes({ active }: { active: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [allOpen, setAllOpen] = useState(true);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
     if (!ids.projectId) return;
+    const currentRequest = ++requestId.current;
     setLoading(true);
     try {
-      setGit(await api.git(ids.projectId, ids.sessionId));
-      setError(null);
+      const result = await api.git(ids.projectId, ids.sessionId);
+      if (currentRequest !== requestId.current) return;
+      setGit(result); setError(null);
     } catch (e) {
-      setError(errorMessage(e));
+      if (currentRequest === requestId.current) setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   }, [ids.projectId, ids.sessionId]);
 
-  useEffect(() => { setGit(null); setFilter(null); }, [ids.projectId, ids.sessionId]);
+  useEffect(() => { requestId.current++; setGit(null); setError(null); setLoading(false); setFilter(null); setQuery(''); }, [ids.projectId, ids.sessionId]);
   useEffect(() => { if (active) void load(); }, [active, load, rev]);
 
   const files = useMemo(() => parseDiff(git?.diff ?? ''), [git?.diff]);
-  const visible = filter ? files.filter((f) => f.path === filter) : files;
+  const visibleFiles = files.filter((f) => f.path.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const visible = filter ? visibleFiles.filter((f) => f.path === filter) : visibleFiles;
+  const jump = (direction: number) => {
+    if (!visible.length) return;
+    const panel = document.querySelector('.changes__review-tools')?.closest('.panel-scroll');
+    const top = panel?.getBoundingClientRect().top ?? 0;
+    const current = visible.reduce((best, file, index) => {
+      const element = document.getElementById(`diff-${encodeURIComponent(file.path)}`);
+      const distance = element ? Math.abs(element.getBoundingClientRect().top - top) : Number.POSITIVE_INFINITY;
+      return distance < best.distance ? { index, distance } : best;
+    }, { index: 0, distance: Number.POSITIVE_INFINITY }).index;
+    const next = (current + direction + visible.length) % visible.length;
+    const target = document.getElementById(`diff-${encodeURIComponent(visible[next]!.path)}`);
+    if (target && panel) panel.scrollTo({ top: panel.scrollTop + target.getBoundingClientRect().top - top - 8, behavior: 'smooth' });
+  };
 
   return (
     <div className="panel-col">
@@ -96,14 +115,25 @@ export function Changes({ active }: { active: boolean }) {
             <div className="changes__summary">
               <span className="chip chip--mono"><GitBranch size={12} aria-hidden="true" />{git.branch || 'detached'}</span>
               <span className="muted small">{git.files.length === 0 ? 'Clean working tree' : `${git.files.length} changed file${git.files.length === 1 ? '' : 's'}`}</span>
-              {filter ? <button type="button" className="link-btn small" onClick={() => setFilter(null)}>Show all</button> : null}
+              <span className="changes__summary-spacer" />
+              {filter ? <button type="button" className="link-btn small" onClick={() => setFilter(null)}>Clear file</button> : null}
             </div>
+            {git.files.length ? <div className="changes__review-tools">
+              <label className="changes__search"><Search size={13} aria-hidden="true" /><input aria-label="Filter changed files" placeholder="Filter files…" value={query} onChange={(event) => { setQuery(event.target.value); setFilter(null); }} /><span>{visible.length}/{files.length}</span></label>
+              <div className="changes__review-actions">
+                <button type="button" className="link-btn small" onClick={() => setAllOpen((value) => !value)}><ChevronDown size={13} className={allOpen ? '' : 'is-collapsed'} />{allOpen ? 'Collapse all' : 'Expand all'}</button>
+                <button type="button" className="link-btn small" onClick={() => jump(-1)} disabled={!visible.length} aria-label="Previous diff file"><ChevronLeft size={13} />Prev</button>
+                <button type="button" className="link-btn small" onClick={() => jump(1)} disabled={!visible.length} aria-label="Next diff file">Next<ChevronRight size={13} /></button>
+              </div>
+            </div> : null}
             {git.files.length === 0 ? (
               <EmptyState title="No changes yet">Edits from the session or the editor will appear here. Use the Git controls below the composer to commit or push changes.</EmptyState>
             ) : (
+              <>
+              {query && visibleFiles.length === 0 ? <p className="muted small pane-pad">No changed files match “{query}”.</p> : null}
               <ul className="flist">
                 {git.files.map((f) => (
-                  <li key={f.path}>
+                  <li key={f.path} hidden={!f.path.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())}>
                     <button type="button" className={cx('flist__row', filter === f.path && 'is-active')} onClick={() => { setFilter(filter === f.path ? null : f.path); }} title={f.path}>
                       <Badge tone={statusTone(f.status)}>{f.status.trim() || '·'}</Badge>
                       <span>{f.path}</span>
@@ -112,8 +142,9 @@ export function Changes({ active }: { active: boolean }) {
                   </li>
                 ))}
               </ul>
+              </>
             )}
-            {ids.projectId ? visible.map((f) => <DiffBlock key={f.path} file={f} projectId={ids.projectId!} sessionId={ids.sessionId} />) : null}
+            {ids.projectId ? visible.map((f) => <DiffBlock key={`${f.path}-${allOpen}`} file={f} projectId={ids.projectId!} sessionId={ids.sessionId} defaultOpen={allOpen} />) : null}
           </>
         ) : null}
       </div>
