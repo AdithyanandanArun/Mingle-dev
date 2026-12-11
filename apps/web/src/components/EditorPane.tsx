@@ -60,7 +60,10 @@ export default function EditorPane({ tabKey }: { tabKey: string }) {
       try { draft = loadDraft(targetSession.id) ?? ''; } catch { draft = ''; }
     }
     const next = appendSelectionQuote(draft, quote);
-    if (next.length > MAX_DRAFT_CHARS) return;
+    if (next.length > MAX_DRAFT_CHARS) {
+      state.toast('info', 'The session draft has reached its 20,000 character limit. Shorten the selection before quoting it.');
+      return;
+    }
     state.setDraft(targetSession.id, next);
     try { saveDraft(targetSession.id, next); } catch { /* The active session draft remains available in memory. */ }
     state.setCenterTab('session');
