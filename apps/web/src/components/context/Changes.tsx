@@ -9,6 +9,7 @@ import { cx } from '../../lib/format';
 import { usePresence } from '../../lib/motion';
 import { Badge, EmptyState, IconButton, InlineError, Spinner } from '../ui';
 import { ScopeSwitch, useScopeIds } from './scope';
+import { matchingChangedPaths, nextDiffPath } from './changesNavigation';
 
 const LINE_CAP = 1500;
 
@@ -17,13 +18,14 @@ const statusTone = (s: string): 'ok' | 'warn' | 'err' | 'info' | 'neutral' => {
   return c === 'A' || c === '?' ? 'ok' : c === 'D' ? 'err' : c === 'M' ? 'warn' : c === 'R' ? 'info' : 'neutral';
 };
 
-const DiffBlock = memo(function DiffBlock({ file, projectId, sessionId, defaultOpen }: { file: DiffFile; projectId: string; sessionId: string | null; defaultOpen: boolean }) {
+const DiffBlock = memo(function DiffBlock({ file, projectId, sessionId, defaultOpen, reviewTarget }: { file: DiffFile; projectId: string; sessionId: string | null; defaultOpen: boolean; reviewTarget: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => { if (reviewTarget) setOpen(true); }, [reviewTarget]);
   const { present: bodyPresent, closing: bodyClosing } = usePresence(open);
   const [all, setAll] = useState(false);
   const shown = all ? file.lines : file.lines.slice(0, LINE_CAP);
   return (
-    <section className="diff" id={`diff-${encodeURIComponent(file.path)}`}>
+    <section className={cx('diff', reviewTarget && 'is-review-target')} id={`diff-${encodeURIComponent(file.path)}`}>
       <header className="diff__head">
         <button type="button" className="diff__toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <ChevronRight size={13} className={cx('trow__chev', open && 'is-open')} aria-hidden="true" />
@@ -61,6 +63,7 @@ export function Changes({ active }: { active: boolean }) {
   const [filter, setFilter] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [allOpen, setAllOpen] = useState(true);
+  const [reviewPath, setReviewPath] = useState<string | null>(null);
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
@@ -78,28 +81,32 @@ export function Changes({ active }: { active: boolean }) {
     }
   }, [ids.projectId, ids.sessionId]);
 
-  useEffect(() => { requestId.current++; setGit(null); setError(null); setLoading(false); setFilter(null); setQuery(''); }, [ids.projectId, ids.sessionId]);
+  useEffect(() => { requestId.current++; setGit(null); setError(null); setLoading(false); setFilter(null); setQuery(''); setReviewPath(null); }, [ids.projectId, ids.sessionId]);
   useEffect(() => { if (active) void load(); }, [active, load, rev]);
 
   const files = useMemo(() => parseDiff(git?.diff ?? ''), [git?.diff]);
-  const visibleFiles = files.filter((f) => f.path.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const visible = filter ? visibleFiles.filter((f) => f.path === filter) : visibleFiles;
+  const visibleChangedPaths = matchingChangedPaths((git?.files ?? []).map((file) => file.path), query)
+    .filter((path) => !filter || path === filter);
+  const visibleDiffPaths = new Set(matchingChangedPaths(files.map((file) => file.path), query)
+    .filter((path) => !filter || path === filter));
+  const visibleFiles = files.filter((file) => visibleDiffPaths.has(file.path));
+  const reviewIndex = reviewPath ? visibleFiles.findIndex((file) => file.path === reviewPath) : -1;
   const jump = (direction: number) => {
-    if (!visible.length) return;
-    const panel = document.querySelector('.changes__review-tools')?.closest('.panel-scroll');
-    const top = panel?.getBoundingClientRect().top ?? 0;
-    const current = visible.reduce((best, file, index) => {
-      const element = document.getElementById(`diff-${encodeURIComponent(file.path)}`);
-      const distance = element ? Math.abs(element.getBoundingClientRect().top - top) : Number.POSITIVE_INFINITY;
-      return distance < best.distance ? { index, distance } : best;
-    }, { index: 0, distance: Number.POSITIVE_INFINITY }).index;
-    const next = (current + direction + visible.length) % visible.length;
-    const target = document.getElementById(`diff-${encodeURIComponent(visible[next]!.path)}`);
-    if (target && panel) panel.scrollTo({ top: panel.scrollTop + target.getBoundingClientRect().top - top - 8, behavior: 'smooth' });
+    const path = nextDiffPath(visibleFiles.map((file) => file.path), reviewIndex >= 0 ? reviewPath : null, direction as -1 | 1);
+    if (!path) return;
+    setReviewPath(path);
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`diff-${encodeURIComponent(path)}`);
+      const panel = target?.closest('.panel-scroll');
+      if (!target || !panel) return;
+      const toolbar = panel.querySelector<HTMLElement>('.changes__review-tools');
+      const visibleTop = toolbar?.getBoundingClientRect().bottom ?? panel.getBoundingClientRect().top;
+      panel.scrollTo({ top: panel.scrollTop + target.getBoundingClientRect().top - visibleTop - 8, behavior: 'smooth' });
+    });
   };
 
   return (
-    <div className="panel-col">
+    <div className="panel-col changes-panel">
       <div className="panel-tools">
         <ScopeSwitch />
         <IconButton label="Refresh changes" onClick={() => void load()}><RefreshCw size={13} className={loading ? 'spin' : ''} /></IconButton>
@@ -119,22 +126,24 @@ export function Changes({ active }: { active: boolean }) {
               {filter ? <button type="button" className="link-btn small" onClick={() => setFilter(null)}>Clear file</button> : null}
             </div>
             {git.files.length ? <div className="changes__review-tools">
-              <label className="changes__search"><Search size={13} aria-hidden="true" /><input aria-label="Filter changed files" placeholder="Filter files…" value={query} onChange={(event) => { setQuery(event.target.value); setFilter(null); }} /><span>{visible.length}/{files.length}</span></label>
+              <label className="changes__search"><Search size={13} aria-hidden="true" /><input aria-label="Filter changed files" placeholder="Filter files…" value={query} onChange={(event) => { setQuery(event.target.value); setFilter(null); setReviewPath(null); }} /><span>{visibleFiles.length}/{files.length} diffs · {visibleChangedPaths.length}/{git.files.length} files</span></label>
               <div className="changes__review-actions">
                 <button type="button" className="link-btn small" onClick={() => setAllOpen((value) => !value)}><ChevronDown size={13} className={allOpen ? '' : 'is-collapsed'} />{allOpen ? 'Collapse all' : 'Expand all'}</button>
-                <button type="button" className="link-btn small" onClick={() => jump(-1)} disabled={!visible.length} aria-label="Previous diff file"><ChevronLeft size={13} />Prev</button>
-                <button type="button" className="link-btn small" onClick={() => jump(1)} disabled={!visible.length} aria-label="Next diff file">Next<ChevronRight size={13} /></button>
+                <span className="changes__position" aria-live="polite">{reviewIndex >= 0 ? reviewIndex + 1 : '—'}/{visibleFiles.length}</span>
+                <button type="button" className="link-btn small" onClick={() => jump(-1)} disabled={visibleFiles.length < 2} aria-label="Previous diff file"><ChevronLeft size={13} />Prev</button>
+                <button type="button" className="link-btn small" onClick={() => jump(1)} disabled={visibleFiles.length < 2} aria-label="Next diff file">Next<ChevronRight size={13} /></button>
               </div>
             </div> : null}
             {git.files.length === 0 ? (
               <EmptyState title="No changes yet">Edits from the session or the editor will appear here. Use the Git controls below the composer to commit or push changes.</EmptyState>
             ) : (
               <>
-              {query && visibleFiles.length === 0 ? <p className="muted small pane-pad">No changed files match “{query}”.</p> : null}
+              {query && visibleChangedPaths.length === 0 ? <p className="muted small pane-pad">No changed files match “{query}”.</p> : null}
+              {!query && visibleFiles.length === 0 ? <p className="muted small pane-pad">Changed files have no textual diff available.</p> : null}
               <ul className="flist">
                 {git.files.map((f) => (
-                  <li key={f.path} hidden={!f.path.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())}>
-                    <button type="button" className={cx('flist__row', filter === f.path && 'is-active')} onClick={() => { setFilter(filter === f.path ? null : f.path); }} title={f.path}>
+                  <li key={f.path} hidden={!matchingChangedPaths([f.path], query).length}>
+                    <button type="button" className={cx('flist__row', filter === f.path && 'is-active', reviewPath === f.path && 'is-review-target')} onClick={() => { setFilter(filter === f.path ? null : f.path); setReviewPath(f.path); }} title={f.path}>
                       <Badge tone={statusTone(f.status)}>{f.status.trim() || '·'}</Badge>
                       <span>{f.path}</span>
                       {!files.some((d) => d.path === f.path) ? <em title="No textual diff available (for example an untracked file)">no diff</em> : null}
@@ -144,7 +153,7 @@ export function Changes({ active }: { active: boolean }) {
               </ul>
               </>
             )}
-            {ids.projectId ? visible.map((f) => <DiffBlock key={`${f.path}-${allOpen}`} file={f} projectId={ids.projectId!} sessionId={ids.sessionId} defaultOpen={allOpen} />) : null}
+            {ids.projectId ? visibleFiles.map((f) => <DiffBlock key={`${f.path}-${allOpen}`} file={f} projectId={ids.projectId!} sessionId={ids.sessionId} defaultOpen={allOpen} reviewTarget={reviewPath === f.path} />) : null}
           </>
         ) : null}
       </div>
