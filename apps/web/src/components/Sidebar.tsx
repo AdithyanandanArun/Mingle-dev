@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ChartNoAxesColumn, ArrowDownToLine, ChevronsUpDown, FolderOpen, FolderPlus, FolderMinus, LayoutPanelLeft, MoreHorizontal, Network, Search, Settings, SquarePen, Loader2, Pin, Users } from 'lucide-react';
+import { Activity, ChartNoAxesColumn, ArrowDownToLine, ChevronsUpDown, FolderOpen, FolderPlus, FolderMinus, LayoutPanelLeft, MoreHorizontal, Network, Search, Settings, SquarePen, Loader2, Pin, Users, ListFilter, CircleAlert, Mail, LoaderCircle } from 'lucide-react';
 import type { Project, Session } from '@mingle/contracts';
 import { useMingle, useProject, type View } from '../store/store';
 import { copyText } from '../lib/clipboard';
@@ -12,6 +12,7 @@ import { RemoveProjectDialog } from './RemoveProjectDialog';
 import { useRetainedPresence } from '../lib/motion';
 import { useTeamStructure } from '../lib/team-structure-context';
 import { liveSidebarSubagents, liveSubagentDotStatus } from '../lib/sidebarSubagents';
+import '../styles/navigation-sidebar.css';
 
 const VIEWS: { view: View; label: string; icon: typeof Activity }[] = [
   { view: 'activity', label: 'Activity', icon: Activity }, { view: 'map', label: 'Agent map', icon: Network }, { view: 'team-structure', label: 'Team structure', icon: Network },
@@ -22,6 +23,7 @@ const GROUPS: { id: string; label: string; match: (session: Session) => boolean 
   { id: 'running', label: 'Running', match: (session) => session.status === 'running' },
   { id: 'idle', label: 'Sessions', match: (session) => session.status === 'idle' || session.status === 'interrupted' },
 ];
+type SessionFilter = 'all' | 'attention' | 'unread' | 'running';
 
 export function Sidebar() {
   const boot = useMingle((state) => state.boot);
@@ -46,6 +48,8 @@ export function Sidebar() {
   const childSessions = groupChildSessionIds(boot?.groups);
   const liveSubagents = liveSidebarSubagents(boot?.sessions ?? [], boot?.delegatedSubagents, project?.id);
   const [expandedChildren, setExpandedChildren] = useState<Record<string, boolean>>({});
+  const [sessionFilter, setSessionFilter] = useState<SessionFilter>('all');
+  useEffect(() => { setSessionFilter('all'); }, [project?.id]);
   const sessions = (boot?.sessions ?? []).filter((session) => session.projectId === project?.id && !childSessions.has(session.id) && !session.parentSessionId).map((session) => {
     const group = findGroupForSession(boot?.groups, session.id);
     if (!group || group.group.anchorSessionId !== session.id) return session;
@@ -55,6 +59,15 @@ export function Sidebar() {
     return { ...session, status: groupSessionStatus(group, boot?.sessions ?? []), unread: memberSessions.some((item) => item.unread), updatedAt };
   });
   const remoteTeamSession = teamInfo && !teamInfo.hostIsThisDevice ? teamInfo.teamSession : null;
+  const sessionCounts = {
+    attention: sessions.filter((item) => item.status === 'waiting' || item.status === 'error').length,
+    unread: sessions.filter((item) => item.unread).length,
+    running: sessions.filter((item) => item.status === 'running').length,
+  };
+  const visibleSessions = sessions.filter((item) => sessionFilter === 'all'
+    || (sessionFilter === 'attention' && (item.status === 'waiting' || item.status === 'error'))
+    || (sessionFilter === 'unread' && item.unread)
+    || (sessionFilter === 'running' && item.status === 'running'));
   const connectionLabel = connection === 'online' ? 'Connected' : connection === 'connecting' ? 'Connecting' : 'Disconnected';
 
   useEffect(() => {
@@ -125,6 +138,9 @@ export function Sidebar() {
       </Menu>
     </div>
     <div className="sidebar__sessions">
+      {project ? <div className="sidebar__session-filters" role="group" aria-label="Filter sessions">
+        {([['all', 'All', 'All sessions', sessions.length, ListFilter], ['attention', 'Attention', 'Needs attention', sessionCounts.attention, CircleAlert], ['unread', 'Unread', 'Unread sessions', sessionCounts.unread, Mail], ['running', 'Running', 'Running sessions', sessionCounts.running, LoaderCircle]] as const).map(([id, label, description, count, Icon]) => <button key={id} type="button" className={cx('sidebar__filter', sessionFilter === id && 'is-active')} aria-label={`${description}, ${count}`} title={`${description} · ${count}`} aria-pressed={sessionFilter === id} onClick={() => setSessionFilter(id)}><Icon size={14} aria-hidden="true" /><span className="sidebar__filter-label">{label}</span><span className="sidebar__filter-count">{count}</span></button>)}
+      </div> : null}
       <div className="session-scroll" role="list" aria-label="Sessions">
         {!sessions.length && !remoteTeamSession ? <div className="sidebar__empty" role="status">
           <strong>{project ? 'Start a workspace session' : 'Open a project to begin'}</strong>
@@ -133,6 +149,7 @@ export function Sidebar() {
             {project ? 'New session' : 'Open project'}
           </button>
         </div> : null}
+        {sessions.length > 0 && visibleSessions.length === 0 ? <div className="sidebar__filter-empty" role="status"><span>No {sessionFilter === 'attention' ? 'sessions need attention' : `${sessionFilter} sessions`} in this project.</span><button type="button" onClick={() => setSessionFilter('all')}>Show all sessions</button></div> : null}
         {remoteTeamSession ? <div className="sgroup sgroup--team-session" role="group" aria-label="Shared project group conversation">
           <div className="sgroup__label">Shared project conversation</div>
           <div role="listitem" className="sitem-row" data-session-id={remoteTeamSession.sessionId}>
@@ -147,7 +164,7 @@ export function Sidebar() {
           </div>
         </div> : null}
         {GROUPS.map((group) => {
-          const items = sessions.filter((session) => group.match(session) && (group.id === 'pinned' || !session.pinned)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+          const items = visibleSessions.filter((session) => group.match(session) && (group.id === 'pinned' || !session.pinned)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
           if (!items.length) return null;
           return <div key={group.id} className="sgroup" role="group" aria-label={group.label}>
             <div className="sgroup__label" aria-hidden="true">{group.label}</div>

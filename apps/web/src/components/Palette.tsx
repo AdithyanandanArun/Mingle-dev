@@ -5,6 +5,7 @@ import { api, errorMessage } from '../lib/api';
 import { cx, fuzzy } from '../lib/format';
 import { Kbd, Modal, MOD, ProviderMark } from './ui';
 import { groupChildSessionIds } from '../lib/groups';
+import { navigationSessionStatuses } from '../lib/navigation';
 import '../styles/navigation-palette.css';
 
 interface Cmd { id: string; label: string; group: string; icon: ReactNode; hint?: string; keywords?: string; run: () => void; disabled?: string }
@@ -17,6 +18,8 @@ export function Palette() {
   const close = s.closeDialog;
   const project = s.boot?.projects.find((p) => p.id === s.activeProjectId);
   const session = s.activeProjectId ? s.boot?.sessions.find((x) => x.id === s.sessionByProject[s.activeProjectId!]) : undefined;
+  const sessionById = useMemo(() => new Map((s.boot?.sessions ?? []).map((item) => [item.id, item])), [s.boot?.sessions]);
+  const sessionStatuses = useMemo(() => navigationSessionStatuses(s.boot?.sessions ?? [], s.boot?.groups), [s.boot?.sessions, s.boot?.groups]);
 
   const commands = useMemo<Cmd[]>(() => {
     const st = useMingle.getState();
@@ -51,7 +54,8 @@ export function Palette() {
     for (const x of s.boot?.sessions ?? []) {
       if (groupChildren.has(x.id) || x.parentSessionId) continue;
       const projectName = projectNames.get(x.projectId);
-      list.push({ id: `s-${x.id}`, group: 'Sessions', label: x.name, hint: [projectName, x.branch].filter(Boolean).join(' · ') || x.model, icon: <ProviderMark provider={x.provider} size={16} />, keywords: `${x.provider} ${x.model} ${x.status} ${x.branch ?? ''} ${projectName ?? ''} ${x.unread ? 'unread' : ''} ${x.pinned ? 'pinned' : ''} session`, run: go(() => st.selectSession(x.id)) });
+      const status = sessionStatuses.get(x.id) ?? x.status;
+      list.push({ id: `s-${x.id}`, group: 'Sessions', label: x.name, hint: [projectName, x.branch].filter(Boolean).join(' · ') || x.model, icon: <ProviderMark provider={x.provider} size={16} />, keywords: `${x.provider} ${x.model} ${status} ${x.branch ?? ''} ${projectName ?? ''} ${x.unread ? 'unread' : ''} ${x.pinned ? 'pinned' : ''} session`, run: go(() => st.selectSession(x.id)) });
     }
     for (const p of s.boot?.projects ?? []) {
       if (p.id !== project?.id) list.push({ id: `p-${p.id}`, group: 'Projects', label: `Switch to ${p.name}`, icon: <FolderOpen size={15} />, run: go(() => st.selectProject(p.id)) });
@@ -65,25 +69,25 @@ export function Palette() {
     );
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.boot?.sessions, s.boot?.projects, s.boot?.settings.theme, project?.id, session?.id, session?.status, session?.name, s.terminalOpen, s.contextOpen, s.creatingSession]);
+  }, [s.boot?.sessions, s.boot?.groups, s.boot?.projects, sessionStatuses, s.boot?.settings.theme, project?.id, session?.id, session?.status, session?.name, s.terminalOpen, s.contextOpen, s.creatingSession]);
 
   const results = useMemo(() => {
     if (!query.trim()) return commands;
-    const sessions = new Map((s.boot?.sessions ?? []).map((item) => [item.id, item]));
     return commands
       .map((c) => {
         const score = fuzzy(query.trim(), `${c.label} ${c.group} ${c.keywords ?? ''}`);
-        const session = c.id.startsWith('s-') ? sessions.get(c.id.slice(2)) : undefined;
+        const session = c.id.startsWith('s-') ? sessionById.get(c.id.slice(2)) : undefined;
         if (score < 0) return { c, score };
         if (!session) return { c, score: score + (c.label.trim().toLocaleLowerCase() === query.trim().toLocaleLowerCase() ? 10_000 : 0) };
         const active = s.activeProjectId ? s.sessionByProject[s.activeProjectId] === session.id : false;
         const ageHours = Math.max(0, (Date.now() - Date.parse(session.updatedAt)) / 3_600_000);
-        return { c, score: score + (active ? 18 : 0) + (session.unread ? 8 : 0) + (['running', 'waiting', 'error'].includes(session.status) ? 6 : 0) + Math.max(0, 8 - ageHours / 3) };
+        const status = sessionStatuses.get(session.id) ?? session.status;
+        return { c, score: score + (active ? 18 : 0) + (session.unread ? 8 : 0) + (['running', 'waiting', 'error'].includes(status) ? 6 : 0) + Math.max(0, 8 - ageHours / 3) };
       })
       .filter((r) => r.score >= 0)
       .sort((a, b) => b.score - a.score)
       .map((r) => r.c);
-  }, [commands, query, s.boot?.sessions, s.activeProjectId, s.sessionByProject]);
+  }, [commands, query, sessionById, sessionStatuses, s.activeProjectId, s.sessionByProject]);
 
   useEffect(() => {
     setIndex((current) => {
@@ -114,8 +118,6 @@ export function Palette() {
     }
   };
 
-  const sessionById = useMemo(() => new Map((s.boot?.sessions ?? []).map((item) => [item.id, item])), [s.boot?.sessions]);
-
   let lastGroup = '';
   return (
     <Modal variant="palette" title="Command menu" onClose={close}>
@@ -142,7 +144,7 @@ export function Palette() {
                 >
                   <span className="cmd__icon">{c.icon}</span>
                   <span className="cmd__label">{c.label}</span>
-                  {c.id.startsWith('s-') ? <span className="palette__session-state">{sessionById.get(c.id.slice(2))?.status ?? 'session'}</span> : null}
+                  {c.id.startsWith('s-') ? <span className="palette__session-state">{sessionStatuses.get(c.id.slice(2)) ?? 'session'}</span> : null}
                   {c.disabled || c.hint ? <span className="cmd__hint" title={c.disabled ?? c.hint}>{c.disabled ?? c.hint}</span> : null}
                   {i === index && !c.disabled ? <CornerDownLeft size={12} aria-hidden="true" /> : null}
                 </div>
