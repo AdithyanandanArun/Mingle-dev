@@ -11,6 +11,21 @@
 }
 
 .composer__controls, .composer__send { min-height: 32px; }
+.composer__send { position: relative; }
+.composer-history { display: flex; align-items: center; }
+.composer-history__menu {
+  position: absolute; z-index: 30; right: max(0px, env(safe-area-inset-right)); bottom: calc(100% + 8px); width: min(340px, calc(100vw - 16px));
+  max-height: min(320px, 50vh); overflow: auto; padding: 5px; border: 1px solid var(--line-strong);
+  border-radius: 10px; background: var(--bg-raised); box-shadow: var(--shadow-pop);
+}
+.composer-history__item {
+  display: block; width: 100%; min-height: 42px; padding: 9px 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--fg-1); text-align: left; font: inherit; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.composer-history__item:hover, .composer-history__item:focus-visible { background: var(--bg-hover); outline: none; }
+.composer-history__restore { display: block; width: 100%; min-height: 42px; margin-top: 4px; padding: 9px 10px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--accent); text-align: left; font: inherit; font-weight: 600; cursor: pointer; }
+.composer-history__restore:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .composer__mode-label { color: var(--fg-2); font-weight: 600; letter-spacing: .01em; }
 
 .composer__advanced, .composer__context-button, .sendbtn {

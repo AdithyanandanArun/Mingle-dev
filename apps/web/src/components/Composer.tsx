@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, FilePlus2, SlidersHorizontal, Square } from 'lucide-react';
+import { ArrowUp, FilePlus2, History, SlidersHorizontal, Square } from 'lucide-react';
 import type { AttachmentRef, ProviderModel, Session, WorkflowLimits } from '@mingle/contracts';
 import { useMingle } from '../store/store';
 import { api, errorMessage, type ApiProviderFailure, type ProviderCatalog, type SessionPatch } from '../lib/api';
@@ -55,14 +55,18 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   useEffect(() => {
     if (!draftHydrated.current.has(session.id)) return;
     const timer = window.setTimeout(() => {
-      try { saveDraft(session.id, draft); } catch { /* Drafts remain available in memory if browser storage fails. */ }
+      const history = promptHistory.current;
+      const persistedDraft = history?.sessionId === session.id && history.index >= 0 && draft === history.items[history.index] ? history.draft : draft;
+      try { saveDraft(session.id, persistedDraft); } catch { /* Drafts remain available in memory if browser storage fails. */ }
     }, 350);
     return () => window.clearTimeout(timer);
   }, [session.id, draft]);
   useEffect(() => {
     const flush = () => {
       const current = useMingle.getState().drafts[session.id] ?? '';
-      try { saveDraft(session.id, current); } catch { /* Best effort lifecycle flush. */ }
+      const history = promptHistory.current;
+      const persistedDraft = history?.sessionId === session.id && history.index >= 0 && current === history.items[history.index] ? history.draft : current;
+      try { saveDraft(session.id, persistedDraft); } catch { /* Best effort lifecycle flush. */ }
     };
     window.addEventListener('pagehide', flush);
     return () => { window.removeEventListener('pagehide', flush); flush(); };
@@ -84,9 +88,40 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const queuedMessages = useMemo(() => (allQueuedMessages ?? []).filter((item) => item.sessionId === session.id && item.kind !== 'subagent-result'), [allQueuedMessages, session.id]);
   const ref = useRef<HTMLTextAreaElement>(null);
   const promptHistory = useRef<{ sessionId: string; items: string[]; index: number; draft: string } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyWrap = useRef<HTMLDivElement>(null);
   const compactController = useRef<{ controller: AbortController; targetSessionId: string; operationId: string } | null>(null);
   const [sending, setSending] = useState(false);
   const inferredIntent = inferComposerIntent(draft);
+  const promptHistoryItems = useMemo(() => submittedPromptHistory(sessionMessages, session.id), [sessionMessages, session.id]);
+  const recallPrompt = (prompt: string) => {
+    let history = promptHistory.current;
+    if (!history || history.sessionId !== session.id) {
+      history = { sessionId: session.id, items: promptHistoryItems, index: -1, draft };
+      promptHistory.current = history;
+    }
+    history.index = history.items.indexOf(prompt);
+    useMingle.getState().setDraft(session.id, prompt);
+    setHistoryOpen(false);
+    requestAnimationFrame(() => { const input = ref.current; input?.focus(); input?.setSelectionRange(0, 0); });
+  };
+  const restoreHistoryDraft = () => {
+    const history = promptHistory.current;
+    if (history?.sessionId !== session.id || history.index < 0) return;
+    history.index = -1;
+    useMingle.getState().setDraft(session.id, history.draft);
+    setHistoryOpen(false);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
+  useEffect(() => {
+    if (!historyOpen) return;
+    const closeOutside = (event: PointerEvent) => { if (!historyWrap.current?.contains(event.target as Node)) setHistoryOpen(false); };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setHistoryOpen(false); ref.current?.focus(); } };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', closeOnEscape); };
+  }, [historyOpen]);
+  useEffect(() => { setHistoryOpen(false); promptHistory.current = null; }, [session.id]);
   const planningMode = inferredIntent.intent === 'plan';
   const autonomousMode = inferredIntent.intent === 'autonomous';
   const [workflowLimits, setWorkflowLimits] = useState<WorkflowLimits>({ maxTurns: 8, maxElapsedMinutes: 240, maxStalls: 2 });
@@ -593,7 +628,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
           role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={Boolean(suggestion && suggestions.length)}
           aria-controls={suggestion && suggestions.length ? pickerId : undefined}
           aria-activedescendant={suggestion && suggestions.length ? `${pickerId}-option-${activeSuggestion}` : undefined}
-          aria-description="Press Arrow Up in an empty composer to recall a submitted prompt."
+          aria-description="Press Arrow Up in an empty composer to recall a submitted prompt, or open prompt history."
           placeholder={planningMode ? 'Describe what to plan… or type @/path to add file context' : steerable ? 'Will steer the running agent…' : running ? 'Queued · will send when the agent finishes…' : autonomousMode && !workflowOpen ? 'Describe the goal to work through…' : 'Ask anything, or type @/path to add file context…'}
           onChange={(e) => {
             promptHistory.current = null;
@@ -643,8 +678,9 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
             }
             if (!e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
               ((e.key === 'ArrowUp' && ((!draft && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) ||
-                (promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0))) ||
-                (e.key === 'ArrowDown' && promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0))) {
+                (promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 && draft === promptHistory.current.items[promptHistory.current.index] && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0))) ||
+                (e.key === 'ArrowDown' && promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 &&
+                  !draft.includes('\n') && e.currentTarget.selectionStart === draft.length && e.currentTarget.selectionEnd === draft.length))) {
               if (!promptHistory.current || promptHistory.current.sessionId !== session.id) {
                 promptHistory.current = { sessionId: session.id, items: submittedPromptHistory(sessionMessages, session.id), index: -1, draft };
               }
@@ -658,7 +694,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
                 requestAnimationFrame(() => {
                   const input = ref.current;
                   if (!input) return;
-                  input.setSelectionRange(nextDraft.length, nextDraft.length);
+                  input.setSelectionRange(nextIndex === -1 ? nextDraft.length : 0, nextIndex === -1 ? nextDraft.length : 0);
                 });
                 return;
               }
@@ -693,6 +729,13 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
               title={`Advanced settings · ${combinedDisplay}${autonomousMode && !workflowOpen ? ` · up to ${workflowLimits.maxTurns} turns` : ''}`} onClick={() => setAdvancedOpen(value => !value)}><SlidersHorizontal size={14} /></button>
           </div>
           <div className="composer__send">
+            {promptHistoryItems.length ? <div className="composer-history" ref={historyWrap}>
+              <button type="button" className="composer__context-button composer-history__trigger" aria-label="Prompt history" title="Choose a submitted prompt" aria-haspopup="listbox" aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}><History size={15} /></button>
+              {historyOpen ? <div className="composer-history__menu" role="listbox" aria-label="Submitted prompts">
+                {promptHistoryItems.map((item, index) => <button type="button" role="option" aria-selected={false} className="composer-history__item" key={`${index}:${item.slice(0, 40)}`} onClick={() => recallPrompt(item)}>{item.replace(/\s+/g, ' ')}</button>)}
+                {promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 ? <button type="button" className="composer-history__restore" onClick={restoreHistoryDraft}>Restore my unsent draft</button> : null}
+              </div> : null}
+            </div> : null}
             <ContextUsage session={session} disabled={disabled} disabledReason={blocker ?? undefined} />
             <button type="button" className="composer__context-button" onClick={() => openFilePicker()} disabled={!project || disabled} aria-label="Add workspace file context" title="Add a file from this worktree, or type @/path"><FilePlus2 size={15} /></button>
             <AttachmentDrafts scope={{ kind: 'session', id: session.id }} busy={attachmentDraft.busy} onFiles={attachmentDraft.addFiles} disabled={sending || updating || Boolean(blocker)} />
