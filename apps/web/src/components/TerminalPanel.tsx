@@ -64,7 +64,8 @@ export default function TerminalPanel({ active }: { active: boolean }) {
         text += value;
         for (let index = 0; index < value.length; index += 1) { columns.push(column); cellWidths.push(width); }
       }
-      while (text.endsWith(' ')) { text = text.slice(0, -1); columns.pop(); cellWidths.pop(); }
+      const continuesOnNextVisualRow = buffer.getLine(row + 1)?.isWrapped ?? false;
+      while (!continuesOnNextVisualRow && text.endsWith(' ')) { text = text.slice(0, -1); columns.pop(); cellWidths.pop(); }
       return { text, columns, cellWidths, isWrapped: line?.isWrapped ?? false };
     });
     setMatches(findTerminalMatches(lines, query, t.cols));

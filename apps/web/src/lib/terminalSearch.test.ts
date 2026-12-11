@@ -13,6 +13,16 @@ it('matches across visual wraps but never across a real line break', () => {
   ], 'hello', 3)).toEqual([{ row: 0, column: 0, length: 5 }, { row: 2, column: 0, length: 5 }]);
 });
 
+it('keeps spaces immediately before a visual wrap in the searchable text', () => {
+  expect(findTerminalMatches([
+    { text: 'word ', isWrapped: false }, { text: 'next', isWrapped: true },
+  ], 'word next', 5)).toEqual([{ row: 0, column: 0, length: 9 }]);
+});
+
+it('uses original text offsets when Unicode case folding would expand a character', () => {
+  expect(findTerminalMatches([{ text: 'İX', isWrapped: false }], 'x')).toEqual([{ row: 0, column: 1, length: 1 }]);
+});
+
 it('maps UTF-16 search offsets to xterm cell columns and widths', () => {
   expect(findTerminalMatches([{ text: 'A界😀B', isWrapped: false, columns: [0, 1, 3, 3, 5], cellWidths: [1, 2, 2, 2, 1] }], '😀B'))
     .toEqual([{ row: 0, column: 3, length: 3 }]);
