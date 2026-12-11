@@ -25,6 +25,7 @@ import type { StatusBarState } from './status-bar/deriveStatusBarState';
 import { memoryApi } from './project-memory/memory-api';
 import { clearDraftIfMatches, loadDraft, saveDraft } from '../lib/conversationPersistence';
 import { QueuedMessages } from './composer/QueuedMessages';
+import { promptHistoryIndexForKey, submittedPromptHistory } from './composer/promptHistory';
 import {
   appendContextReference, ContextReferenceChips, EMPTY_CONTEXT_REFS, FileContextPicker,
   findFileMentionTrigger, removeFileMentionTrigger, type FileMentionTrigger,
@@ -36,6 +37,7 @@ const removeSkillMarker = (text: string, name: string) => text.replace(new RegEx
 const localCommandNames = ['new', 'stop', 'settings', 'model', 'effort', 'permissions', 'tier', 'skills', 'usage', 'import', 'status', 'diff', 'compact', 'help'];
 const reservedCommands = new Set(localCommandNames);
 const EMPTY_RUNS: import('@mingle/contracts').SessionRun[] = [];
+const EMPTY_MESSAGES: import('@mingle/contracts').Message[] = [];
 
 export function Composer({ session, progressState, helperCount = 0 }: { session: Session; progressState?: StatusBarState | null; helperCount?: number }) {
   const draft = useMingle((s) => s.drafts[session.id] ?? '');
@@ -70,6 +72,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const provider = useMingle((s) => s.boot?.providers.find((p) => p.id === session.provider));
   const providers = useMingle((s) => s.boot?.providers);
   const bootRuns = useMingle((s) => s.boot?.runs ?? EMPTY_RUNS);
+  const sessionMessages = useMingle((s) => s.boot?.messages ?? EMPTY_MESSAGES);
   const sessionRuns = useMemo(() => bootRuns.filter((run) => run.sessionId === session.id), [bootRuns, session.id]);
   const pendingApproval = useMingle((s) => s.boot?.approvals.find((item) => item.sessionId === session.id && item.status === 'pending'));
   const allQuestions = useMingle((s) => s.boot?.questions);
@@ -80,6 +83,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const allQueuedMessages = useMingle((s) => s.boot?.queuedMessages);
   const queuedMessages = useMemo(() => (allQueuedMessages ?? []).filter((item) => item.sessionId === session.id && item.kind !== 'subagent-result'), [allQueuedMessages, session.id]);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const promptHistory = useRef<{ sessionId: string; items: string[]; index: number; draft: string } | null>(null);
   const compactController = useRef<{ controller: AbortController; targetSessionId: string; operationId: string } | null>(null);
   const [sending, setSending] = useState(false);
   const inferredIntent = inferComposerIntent(draft);
@@ -106,6 +110,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const fileMentionTrigger = useRef<FileMentionTrigger | null>(null);
   const filePickerRestoreCaret = useRef<number | null>(null);
   useEffect(() => { setAttachments([]); }, [session.id]);
+  useEffect(() => { promptHistory.current = null; }, [session.id]);
   const [usageOpen, setUsageOpen] = useState(false);
   const usageOpenRef = useRef(usageOpen);
   usageOpenRef.current = usageOpen;
@@ -342,6 +347,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
       } else await api.sendMessage(session.id, inferred.content.trim(), messageSkills, submittedAttachmentIds, submittedContextRefs, planningMode ? 'plan' : 'normal', excludeProjectMemory ? 'exclude' : undefined);
       if (useMingle.getState().drafts[session.id] === submittedDraft) {
         useMingle.getState().setDraft(session.id, '');
+        promptHistory.current = null;
         try { clearDraftIfMatches(session.id, submittedDraft); } catch { /* The send succeeded; memory state is authoritative. */ }
       }
       if (useMingle.getState().contextDrafts[session.id] === submittedContextRefs) useMingle.getState().setContextDraft(session.id, []);
@@ -587,8 +593,10 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
           role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={Boolean(suggestion && suggestions.length)}
           aria-controls={suggestion && suggestions.length ? pickerId : undefined}
           aria-activedescendant={suggestion && suggestions.length ? `${pickerId}-option-${activeSuggestion}` : undefined}
+          aria-description="Press Arrow Up in an empty composer to recall a submitted prompt."
           placeholder={planningMode ? 'Describe what to plan… or type @/path to add file context' : steerable ? 'Will steer the running agent…' : running ? 'Queued · will send when the agent finishes…' : autonomousMode && !workflowOpen ? 'Describe the goal to work through…' : 'Ask anything, or type @/path to add file context…'}
           onChange={(e) => {
+            promptHistory.current = null;
             const nextDraft = e.target.value;
             caret.current = e.target.selectionStart ?? nextDraft.length;
             const pathTrigger = findFileMentionTrigger(nextDraft, caret.current);
@@ -626,10 +634,34 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
               if (e.key === 'Escape') { e.preventDefault(); closeFilePicker(); }
               return;
             }
+            if (promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 &&
+              draft !== promptHistory.current.items[promptHistory.current.index]) promptHistory.current = null;
             if (suggestion && suggestions.length && !e.nativeEvent.isComposing) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveSuggestion((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length); return; }
               if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); chooseSuggestion(activeSuggestion); return; }
               if (e.key === 'Escape') { e.preventDefault(); dismissedSuggestion.current = trigger; setSuggestion(null); return; }
+            }
+            if (!e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+              ((e.key === 'ArrowUp' && ((!draft && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) ||
+                (promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0 && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0))) ||
+                (e.key === 'ArrowDown' && promptHistory.current?.sessionId === session.id && promptHistory.current.index >= 0))) {
+              if (!promptHistory.current || promptHistory.current.sessionId !== session.id) {
+                promptHistory.current = { sessionId: session.id, items: submittedPromptHistory(sessionMessages, session.id), index: -1, draft };
+              }
+              const history = promptHistory.current;
+              const nextIndex = promptHistoryIndexForKey(e.key as 'ArrowUp' | 'ArrowDown', history.index, history.items.length);
+              if (nextIndex !== history.index) {
+                e.preventDefault();
+                history.index = nextIndex;
+                const nextDraft = nextIndex === -1 ? history.draft : history.items[nextIndex]!;
+                useMingle.getState().setDraft(session.id, nextDraft);
+                requestAnimationFrame(() => {
+                  const input = ref.current;
+                  if (!input) return;
+                  input.setSelectionRange(nextDraft.length, nextDraft.length);
+                });
+                return;
+              }
             }
             if (e.key === 'Enter' && e.shiftKey && (e.ctrlKey || e.metaKey) && running && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(true); return; }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); }
