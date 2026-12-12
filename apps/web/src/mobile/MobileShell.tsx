@@ -22,11 +22,11 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
   const pushedMobileEntry = useRef(false);
   const now = useNow();
   useEffect(() => {
-    if (screen === 'conversation' && view === 'workspace' && window.matchMedia('(max-width: 640px)').matches && !pushedMobileEntry.current) {
+    if (screen === 'conversation' && view === 'workspace' && window.matchMedia('(max-width: 640px)').matches && !pushedMobileEntry.current && window.history.state?.mingleMobileScreen !== 'conversation') {
       window.history.pushState({ ...(window.history.state ?? {}), mingleMobileScreen: 'conversation' }, '');
       pushedMobileEntry.current = true;
     }
-    if (screen === 'home') pushedMobileEntry.current = false;
+    if (screen === 'home' && window.history.state?.mingleMobileScreen === 'conversation') pushedMobileEntry.current = true;
   }, [screen, view]);
   useEffect(() => {
     if (view !== 'workspace' && screen === 'conversation') onScreenChange('home');

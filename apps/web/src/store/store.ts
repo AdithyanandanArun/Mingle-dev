@@ -125,6 +125,7 @@ export function createRefreshScheduler(refresh: () => void, getLastRefreshAt: ()
 }
 
 interface MingleState {
+  explicitSessionOpenVersion: number;
   boot: Bootstrap | null;
   bootError: string | null;
   bootLoading: boolean;
@@ -610,6 +611,7 @@ export const useMingle = create<MingleState>((set, get) => {
   const initialTerminal: TerminalState = { status: 'idle', terminalId: null, exitCode: null, projectId: null, sessionId: null, label: '', note: null };
 
   return {
+    explicitSessionOpenVersion: 0,
     boot: null,
     bootError: null,
     bootLoading: true,
@@ -785,6 +787,7 @@ export const useMingle = create<MingleState>((set, get) => {
       const ref = current.teamSessionsByProject[projectId]?.teamSession;
       if (!ref || ref.sessionId !== sessionId) return;
       patch({
+        explicitSessionOpenVersion: current.explicitSessionOpenVersion + 1,
         activeProjectId: projectId, settingsProjectId: projectId, view: 'workspace', centerTab: 'session', sidebarOpen: false, dialog: null,
         sessionByProject: { ...current.sessionByProject, [projectId]: sessionId },
         selectedTeamSessionByProject: { ...current.selectedTeamSessionByProject, [projectId]: sessionId },
@@ -797,6 +800,7 @@ export const useMingle = create<MingleState>((set, get) => {
       const s = boot?.sessions.find((x) => x.id === (group?.group.anchorSessionId ?? id));
       if (!boot || !s) return;
       patch({
+        explicitSessionOpenVersion: get().explicitSessionOpenVersion + 1,
         activeProjectId: s.projectId, sessionByProject: { ...get().sessionByProject, [s.projectId]: s.id },
         selectedTeamSessionByProject: Object.fromEntries(Object.entries(get().selectedTeamSessionByProject).filter(([projectId]) => projectId !== s.projectId)),
         teamSessionAutoSelectByProject: { ...get().teamSessionAutoSelectByProject, [s.projectId]: false },

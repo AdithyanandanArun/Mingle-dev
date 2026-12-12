@@ -110,6 +110,7 @@ export function App() {
   const fontSize = useMingle((s) => s.boot?.settings.fontSize ?? 14);
   const sidebarOpen = useMingle((s) => s.sidebarOpen);
   const activeProjectId = useMingle((s) => s.activeProjectId);
+  const explicitSessionOpenVersion = useMingle((s) => s.explicitSessionOpenVersion);
   const previousView = useRef(view);
   const [activeInvitation, setActiveInvitation] = useState<ActiveInvitation | null>(null);
   const [joinSuspended, setJoinSuspended] = useState(false);
@@ -130,6 +131,12 @@ export function App() {
   onboardingVisibleRef.current = onboardingVisible;
 
   useEffect(() => { useMingle.getState().init(); }, []);
+  useEffect(() => {
+    if (explicitSessionOpenVersion > 0 && view === 'workspace') {
+      mobileIntent.current = true;
+      setMobileScreen('conversation');
+    }
+  }, [explicitSessionOpenVersion, view]);
   useEffect(() => {
     const open = () => useMingle.getState().openSettings({ section: 'providers' });
     window.addEventListener('mingle:open-provider-settings', open);
@@ -301,7 +308,7 @@ export function App() {
     <div className={cx('app', `view-${view}`, mobileScreen === 'conversation' && view === 'workspace' && 'mobile-screen-conversation', mobileScreen === 'home' && view === 'workspace' && 'mobile-screen-home')}>
       <div className="onboarding-background" inert={onboardingVisible} aria-hidden={onboardingVisible || undefined}>
       <a className="skip" href="#main">Skip to content</a>
-      <MobileShell screen={mobileScreen} onScreenChange={(screen) => { mobileIntent.current = screen === 'home' && view !== 'workspace'; setMobileScreen(screen); }} />
+      <MobileShell screen={mobileScreen} onScreenChange={(screen) => { mobileIntent.current = screen === 'home'; setMobileScreen(screen); }} />
       <Sidebar />
       <button type="button" className={cx('sidebar-scrim', sidebarOpen && 'is-open')} aria-label="Close sidebar" aria-hidden={!sidebarOpen} inert={!sidebarOpen} tabIndex={-1} onClick={() => useMingle.getState().setSidebarOpen(false)} />
       <main className="main" id="main" tabIndex={-1}>
