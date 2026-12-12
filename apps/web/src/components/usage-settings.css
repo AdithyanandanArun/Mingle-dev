@@ -115,6 +115,19 @@
   .usage-settings__grant { align-items: flex-start; }
   .usage-settings__grant > button { min-height: 32px; }
 }
+@media (max-width: 640px) {
+  .usage-settings { min-width: 0; }
+  .usage-settings__intro { flex-wrap: wrap; gap: 10px; }
+  .usage-settings__provider-head { flex-wrap: wrap; }
+  .usage-settings__provider-id { flex: 1 1 150px; }
+  .usage-settings__provider-id h2, .usage-settings__provider-id p,
+  .usage-settings__runtime, .usage-settings__updated,
+  .usage-settings__window h3, .usage-settings__detail dd,
+  .usage-settings__alert, .usage-settings__notices { overflow-wrap: anywhere; }
+  .usage-settings__provider-actions { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .usage-settings__button { min-height: 44px; }
+  .usage-settings__grant > button, .usage-settings__external a { min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .usage-settings *, .usage-settings *::before, .usage-settings *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }

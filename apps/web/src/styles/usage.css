@@ -102,3 +102,19 @@
 .usage-overview-card details ul { margin-bottom: 0; padding-inline-start: 18px; white-space: pre-line; }
 .usage-overview-card summary, .usage-settings__management > summary { cursor: pointer; width: fit-content; }
 .usage-settings__management > summary { margin-block: 12px; color: var(--fg-1); font-size: var(--text-sm); }
+@media (max-width: 640px) {
+  .usage-dashboard, .usage-overview-card, .usage-overview-card > header,
+  .usage-overview-card__group, .usage-window { min-width: 0; }
+  .usage-dashboard__toolbar { align-items: flex-start; flex-wrap: wrap; }
+  .usage-dashboard__toolbar p, .usage-overview-card header h2,
+  .usage-overview-card header > div p, .usage-overview-card__updated,
+  .usage-window h3, .usage-window__reset, .usage-overview-card li { overflow-wrap: anywhere; }
+  .usage-overview-card > header { flex-wrap: wrap; }
+  .usage-overview-card__updated { flex: 1 1 100%; margin: 0 0 0 28px !important; text-align: left !important; }
+  .usage-windows { grid-template-columns: minmax(0, 1fr); }
+  .usage-refresh, .usage-close { min-height: 44px; }
+  .usage-close { width: 44px; }
+  .usage-window__values { flex-wrap: wrap; }
+  .usage-window__reset { align-items: flex-start; flex-direction: column; }
+  .usage-window__reset .usage__date { justify-content: flex-start; text-align: left; }
+}
