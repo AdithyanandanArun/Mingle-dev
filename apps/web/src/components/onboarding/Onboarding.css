@@ -266,3 +266,26 @@
 .settings-onboarding-replay button { display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg-1); background: var(--bg-surface); font-size: max(11px, calc(11px * var(--font-scale))); transition: background 140ms, color 140ms, border-color 140ms; }
 .settings-onboarding-replay button:hover { color: var(--fg-0); border-color: var(--line-strong); background: var(--bg-raised); }
 @media (max-width: 620px) { .settings-onboarding-replay { align-items: flex-start; flex-direction: column; } }
+
+@media (max-width:640px) {
+  .onboarding__dialog { width:100%; max-height:100dvh; border-radius:0; }
+  .onboarding__topbar { min-height:58px; padding-inline:14px; }
+  .onboarding__brand { gap:7px; }
+  .onboarding__eyebrow { display:none; }
+  .onboarding__progress-step small { font-size:10px; }
+  .onboarding__scroll { overflow-y:auto; overscroll-behavior:contain; }
+  .onboarding__stage { padding:18px 16px 24px; }
+  .onboarding__hero { min-height:0; }
+  .onboarding__orbit { display:none; }
+  .onboarding__account { grid-template-columns:36px minmax(0,1fr); gap:12px; padding:14px; }
+  .onboarding__account-action { grid-column:2; justify-self:stretch; }
+  .onboarding__account-action .onboarding__button { width:100%; min-height:44px; justify-content:center; }
+  .onboarding__features { grid-template-columns:1fr; gap:8px; }
+  .onboarding__feature { min-height:58px; }
+  .onboarding__provider-grid { grid-template-columns:1fr; }
+  .onboarding__provider { min-height:68px; }
+  .onboarding__footer { position:sticky; bottom:0; padding:12px 14px max(12px, env(safe-area-inset-bottom)); }
+  .onboarding__footer-actions { gap:8px; }
+  .onboarding__footer-actions .onboarding__button { min-height:44px; }
+  .onboarding__footer-actions .onboarding__button--link { display:none; }
+}

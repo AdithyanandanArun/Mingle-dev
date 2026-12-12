@@ -166,3 +166,22 @@
 @media (pointer: coarse) {
   .settings-remote__actions .btn, .settings-remote__link .btn { min-height: 44px; }
 }
+
+.settings-mobile-index,.settings-mobile-back { display:none; }
+@media (max-width:640px) {
+  .settings-page__inner { padding: 18px 16px 36px; }
+  .settings-page__head { gap: 8px; margin-bottom: 16px; }
+  .settings-page__head h1 { font-size: 23px; }
+  .settings-page__head p { font-size: 13px; }
+  .settings-page__save { max-width: 42%; font-size: 11px; }
+  .settings-page__tabs { display:none; }
+  .settings-mobile-index { display:block; }
+  .settings-mobile-index label { display:flex; align-items:center; gap:10px; min-height:46px; padding:0 12px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); color:var(--fg-2); }
+  .settings-mobile-index input { width:100%; min-width:0; background:transparent; border:0; outline:0; color:var(--fg-0); font:inherit; }
+  .settings-mobile-index>div { margin-top:12px; }
+  .settings-mobile-index button { display:flex; width:100%; min-height:52px; align-items:center; justify-content:space-between; padding:0 12px; border:0; border-bottom:1px solid var(--border-subtle); color:var(--fg-0); background:transparent; text-align:left; font:inherit; }
+  .settings-mobile-index button[aria-current] { color:var(--accent); }
+  .settings-mobile-back { display:flex; align-items:center; gap:8px; min-height:44px; margin:0 0 12px; padding:0; border:0; color:var(--fg-2); background:transparent; font:inherit; }
+  .settings-page__content .settings-page__section { min-width:0; }
+  .settings-page__content input,.settings-page__content select,.settings-page__content button { max-width:100%; }
+}
