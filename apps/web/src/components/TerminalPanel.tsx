@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { ChevronDown, ChevronUp, Eraser, RotateCw, Search, Square, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eraser, RotateCw, Search, Square, X, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft } from 'lucide-react';
 import { useMingle } from '../store/store';
 import { terminalBus } from '../store/terminalBus';
 import { Button, IconButton } from './ui';
@@ -113,6 +113,7 @@ export default function TerminalPanel({ active }: { active: boolean }) {
     term.current?.focus();
   };
   const moveMatch = (direction: number) => setMatchIndex((current) => matches.length ? (current + direction + matches.length) % matches.length : 0);
+  const sendKey = (data: string) => { term.current?.input(data); term.current?.focus(); };
 
   useEffect(() => {
     alive.current = true;
@@ -221,6 +222,16 @@ export default function TerminalPanel({ active }: { active: boolean }) {
         <IconButton label="Stop terminal" onClick={() => useMingle.getState().stopTerminal()} disabled={dead} why="Not running"><Square size={13} /></IconButton>
         <IconButton label="Hide terminal" onClick={() => useMingle.getState().toggleTerminal(false)}><X size={15} /></IconButton>
       </header>
+      <div className="term-mobile-keys" role="toolbar" aria-label="Terminal keyboard shortcuts">
+        <button type="button" onClick={() => sendKey('\u001b')} aria-label="Send Escape">Esc</button>
+        <button type="button" onClick={() => sendKey('\t')} aria-label="Send Tab">Tab</button>
+        <button type="button" onClick={() => sendKey('\u0003')} aria-label="Send Ctrl+C">Ctrl+C</button>
+        <button type="button" onClick={() => sendKey('\u001b[A')} aria-label="Send Up arrow"><ArrowUp size={16} /></button>
+        <button type="button" onClick={() => sendKey('\u001b[B')} aria-label="Send Down arrow"><ArrowDown size={16} /></button>
+        <button type="button" onClick={() => sendKey('\u001b[D')} aria-label="Send Left arrow"><ArrowLeft size={16} /></button>
+        <button type="button" onClick={() => sendKey('\u001b[C')} aria-label="Send Right arrow"><ArrowRight size={16} /></button>
+        <button type="button" onClick={() => sendKey('\r')} aria-label="Send Enter"><CornerDownLeft size={16} /></button>
+      </div>
       {searchOpen ? <div className="term-search" role="search" aria-label="Find in terminal output">
         <Search size={14} aria-hidden="true" />
         <input ref={searchInput} aria-label="Search terminal output" placeholder="Find in terminal…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => {

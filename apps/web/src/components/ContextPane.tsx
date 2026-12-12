@@ -31,13 +31,23 @@ export function ContextPane() {
   const browserLive = useBrowserStore((s) => (session ? s.states[session.id]?.status === 'connected' : false));
   useEffect(() => setVisited((v) => (v.has(tab) ? v : new Set(v).add(tab))), [tab]);
   useEffect(() => () => { if (focusReturnFrame.current !== null) window.cancelAnimationFrame(focusReturnFrame.current); }, []);
+  useEffect(() => {
+    if (!open || !window.matchMedia('(max-width: 640px)').matches) return;
+    const frame = window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.context__close')?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
 
   const close = () => {
     toggleContext(false);
     if (focusReturnFrame.current !== null) window.cancelAnimationFrame(focusReturnFrame.current);
     focusReturnFrame.current = window.requestAnimationFrame(() => {
       focusReturnFrame.current = null;
-      if (!useMingle.getState().contextOpen) document.querySelector<HTMLButtonElement>('button[aria-label="Show context pane"]')?.focus({ preventScroll: true });
+      if (!useMingle.getState().contextOpen) {
+        const target = window.matchMedia('(max-width: 640px)').matches
+          ? document.querySelector<HTMLButtonElement>('.mobile-workbench__back') ?? document.querySelector<HTMLButtonElement>('.mobile-workbench__trigger')
+          : document.querySelector<HTMLButtonElement>('button[aria-label="Show context pane"]');
+        target?.focus({ preventScroll: true });
+      }
     });
   };
 

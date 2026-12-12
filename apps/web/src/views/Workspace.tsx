@@ -60,6 +60,9 @@ export function Workspace() {
     }
   }, [editorActive, mobileTool]);
   useEffect(() => {
+    if (!contextOpen && !terminalOpen && !editorActive && mobileTool) setMobileTool(null);
+  }, [contextOpen, terminalOpen, editorActive, mobileTool]);
+  useEffect(() => {
     if (terminalOpen) {
       wasTerminalOpen.current = true;
       if (terminalFocusFrame.current !== null) window.cancelAnimationFrame(terminalFocusFrame.current);
@@ -72,7 +75,12 @@ export function Workspace() {
     if (!(active instanceof HTMLElement) || (!active.closest('.workspace__term') && active !== document.body)) return;
     terminalFocusFrame.current = window.requestAnimationFrame(() => {
       terminalFocusFrame.current = null;
-      if (!useMingle.getState().terminalOpen) document.querySelector<HTMLButtonElement>('.header__actions button[aria-label="Show terminal"]')?.focus({ preventScroll: true });
+      if (!useMingle.getState().terminalOpen) {
+        const target = window.matchMedia('(max-width: 640px)').matches
+          ? document.querySelector<HTMLButtonElement>('.mobile-workbench__trigger')
+          : document.querySelector<HTMLButtonElement>('.header__actions button[aria-label="Show terminal"]');
+        target?.focus({ preventScroll: true });
+      }
     });
   }, [terminalOpen]);
   useEffect(() => () => { if (terminalFocusFrame.current !== null) window.cancelAnimationFrame(terminalFocusFrame.current); }, []);
@@ -92,7 +100,12 @@ export function Workspace() {
   return (
     <div className={cx('workspace', contextOpen && 'has-context', mobileToolMode && 'mobile-tool-mode')}>
       <nav className="mobile-workbench" aria-label="Session workbench">
-        {mobileToolMode ? <button type="button" className="mobile-workbench__back" onClick={() => { setMobileTool(null); setWorkbenchOpen(false); useMingle.getState().toggleContext(false); useMingle.getState().toggleTerminal(false); useMingle.getState().setCenterTab('session'); }}><ChevronLeft size={16} /> Session</button> : <button type="button" className="mobile-workbench__trigger" aria-expanded={workbenchOpen} onClick={() => setWorkbenchOpen((open) => !open)}><span><FolderTree size={15} /> Workbench</span><span className="mobile-workbench__hint">Files, Git, terminal & more</span></button>}
+        {mobileToolMode ? <button type="button" className="mobile-workbench__back" onClick={() => {
+          if (mobileTool === 'editor') {
+            useMingle.getState().setCenterTab('session'); setMobileTool('files'); useMingle.getState().setContextTab('files'); return;
+          }
+          setMobileTool(null); setWorkbenchOpen(false); useMingle.getState().toggleContext(false); useMingle.getState().toggleTerminal(false); useMingle.getState().setCenterTab('session');
+        }}><ChevronLeft size={16} /> {mobileTool === 'editor' ? 'Files' : 'Session'}</button> : <button type="button" className="mobile-workbench__trigger" aria-expanded={workbenchOpen} onClick={() => setWorkbenchOpen((open) => !open)}><span><FolderTree size={15} /> Workbench</span><span className="mobile-workbench__hint">Files, Git, terminal & more</span></button>}
         {!mobileToolMode && workbenchOpen ? <div className="mobile-workbench__tools">
           <button type="button" onClick={() => { setMobileTool('files'); setWorkbenchOpen(false); useMingle.getState().setContextTab('files'); }}><FolderTree size={15} />Files</button>
           <button type="button" onClick={() => { setMobileTool('git'); setWorkbenchOpen(false); useMingle.getState().setContextTab('changes'); }}><GitBranch size={15} />Git</button>
