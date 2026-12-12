@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, FolderPlus } from 'lucide-react';
 import type { Approval, SessionPlan, SessionRun, Task, ToolCall, UserQuestion, WorkspaceEvent } from '@mingle/contracts';
@@ -44,6 +44,17 @@ const EMPTY_QUESTIONS: UserQuestion[] = [];
 const EMPTY_TASKS: Task[] = [];
 const EMPTY_EVENTS: WorkspaceEvent[] = [];
 const EMPTY_APPROVALS: Approval[] = [];
+const PHONE_QUERY = '(max-width: 640px)';
+
+function subscribePhoneWidth(notify: () => void) {
+  const media = window.matchMedia(PHONE_QUERY);
+  media.addEventListener('change', notify);
+  return () => media.removeEventListener('change', notify);
+}
+
+function isPhoneWidth() {
+  return window.matchMedia(PHONE_QUERY).matches;
+}
 
 /** A converted session opens as its group's shared conversation; everything else stays a single session. */
 export function SessionPane() {
@@ -112,8 +123,10 @@ function SingleSessionPane() {
   const [selectedSubagentId, setSelectedSubagentId] = useState<string | null>(null);
   const selectedSubagent = subagents.find((subagent) => subagent.id === selectedSubagentId);
   const closeSubagent = useCallback(() => setSelectedSubagentId(null), []);
-  // The header hosts the Find control when it is mounted; without it the control renders inline above the transcript.
-  const findSlot = useFindSlot();
+  const headerFindSlot = useFindSlot();
+  const phoneWidth = useSyncExternalStore(subscribePhoneWidth, isPhoneWidth, () => false);
+  // The phone conversation hides the desktop header, so the Find control uses its inline location.
+  const findSlot = phoneWidth ? null : headerFindSlot;
   // The panel starts collapsed; a newly summoned running subagent expands it, and the person's own expand or collapse sticks until the next summon.
   const subagentSightings = useMemo(() => [
     ...subagents.map((item) => ({ key: `native:${item.id}`, running: item.status === 'running' })),
