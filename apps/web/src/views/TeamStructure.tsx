@@ -407,6 +407,21 @@ export default function TeamStructure() {
         </div>
       </section>
 
+      <section className="team-mobile-list" aria-label="Team members">
+        {snapshot.members.map((member) => <article className="team-mobile-member" key={member.agentId}>
+          <div className="team-mobile-member__identity"><span className="team-card__avatar" aria-hidden="true">{initials(member.ownerDisplayName)}</span><div><strong>@{member.handle}</strong><span>{member.name} · {member.role === 'orchestrator' ? 'Orchestrator' : member.role === 'worker' ? 'Worker' : 'Idle'}</span></div><span className={cx('team-state', `team-state--${member.state}`)}><i aria-hidden="true" />{STATE_LABEL[member.state]}</span></div>
+          <div className="team-mobile-member__meta"><ProviderMark provider={member.provider} size={14} /><span>{member.model}{member.effort ? ` · ${member.effort}` : ''}</span></div>
+          {member.currentTask ? <p>{member.currentTask}</p> : null}
+          {member.consent !== 'granted' ? <span className={cx('team-consent', `team-consent--${member.consent}`)}><ShieldCheck size={11} />{teamConsentStatusLabel(member.consent, member.ownerDisplayName, member.local)}</span> : null}
+          {canEdit ? <div className="team-mobile-member__actions">
+            {member.role !== 'orchestrator' ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => requestPromotion(member)}><Crown size={13} /> Make leader</Button> : null}
+            {member.role !== 'worker' && member.role !== 'orchestrator' ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (snapshot.settings) void performChange({ action: 'set-role', agentId: member.agentId, role: 'worker', expectedVersion: snapshot.settings.version }); }}><GitFork size={13} /> Worker</Button> : null}
+            {member.role !== 'idle' && (member.role !== 'orchestrator' || snapshot.needsLeader) ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (snapshot.settings) void performChange({ action: 'set-role', agentId: member.agentId, role: 'idle', expectedVersion: snapshot.settings.version }); }}><Armchair size={13} /> Idle</Button> : null}
+            {member.role !== 'orchestrator' ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPendingRemoval(member)}><Trash2 size={13} /> Remove</Button> : null}
+          </div> : null}
+        </article>)}
+      </section>
+
       <div className="team-structure__canvas-wrap" aria-busy={busy}>
         <ReactFlow
           key={snapshot.projectId}

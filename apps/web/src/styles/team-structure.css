@@ -222,6 +222,7 @@
 .team-history > summary > span:last-child { display: flex; align-items: center; min-height: 20px; padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 999px; font-size: var(--text-2xs); }
 .team-history li { min-height: 48px; }
 .team-history__dot { background: var(--accent); }
+.team-mobile-list { display: none; }
 
 @media (max-width: 899px) {
   .team-structure { padding: 14px; gap: 11px; }
@@ -237,4 +238,28 @@
   .team-structure__refresh { justify-self: start; }
   .team-setting { white-space: normal; }
   .team-fallback { padding: 10px; }
+}
+
+@media (max-width: 640px) {
+  .team-structure { padding: 10px; gap: 10px; }
+  .team-structure__header { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .team-structure__toolbar { width: 100%; flex-wrap: wrap; }
+  .team-structure__settings { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .team-fallback { padding: 10px; }
+  .team-fallback__title { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .team-fallback__strip { align-items: stretch; flex-direction: column; }
+  .team-fallback-chip { justify-content: space-between; }
+  .team-fallback__hint { white-space: normal; }
+  .team-mobile-list { display: grid; gap: 8px; }
+  .team-mobile-member { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--bg-panel); }
+  .team-mobile-member__identity { display: flex; align-items: center; gap: 9px; }
+  .team-mobile-member__identity > div { display: grid; min-width: 0; flex: 1; gap: 2px; }
+  .team-mobile-member__identity > div strong { color: var(--fg-0); font-size: 12px; }
+  .team-mobile-member__identity > div span, .team-mobile-member__meta { color: var(--fg-2); font-size: 11px; overflow-wrap: anywhere; }
+  .team-mobile-member__meta { display: flex; align-items: center; gap: 6px; }
+  .team-mobile-member > p { margin: 0; color: var(--fg-1); font-size: 12px; }
+  .team-mobile-member__actions { display: flex; flex-wrap: wrap; gap: 5px; }
+  .team-mobile-member__actions .btn { min-height: 34px; }
+  .team-structure__canvas-wrap { display: none; }
+  .team-history { margin-bottom: 4px; }
 }
