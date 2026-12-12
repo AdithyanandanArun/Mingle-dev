@@ -26,6 +26,7 @@ import { useSessionStreamIds } from '../../lib/transcriptHooks';
 import { LiveRunStatus } from '../status-bar/StatusBar';
 import { deriveStatusBarState } from '../status-bar/deriveStatusBarState';
 import { ProgressBoardPanel } from '../progress-board/ProgressBoardPanel';
+import { MobileNeedsYou } from '../mobile/MobileNeedsYou';
 
 const NO_SESSIONS: Session[] = [];
 const NO_MESSAGES: Message[] = [];
@@ -338,12 +339,8 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
       ) : null}
       </div>
       <div className="group-composer-dock" data-floating-browser-clear>
-        {pending.length ? <button type="button" className="mobile-needs-you" onClick={() => {
-          const target = scroller.current?.querySelector<HTMLElement>('[data-approval-id]');
-          target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }} aria-label={`${pending.length} group approval${pending.length === 1 ? '' : 's'} need your attention`}>
-          <span>Needs you</span><strong>{pending.length} approval{pending.length === 1 ? '' : 's'}</strong><span>Review action</span>
-        </button> : null}
+        <MobileNeedsYou approvals={pending} questions={pendingQuestions} speakers={bySession}
+          providers={new Map(sessions.map((session) => [session.id, session.provider]))} />
         <GroupComposer key={snapshot.group.id} snapshot={snapshot} anchor={anchor}
           pendingInput={<PendingQuestions questions={pendingQuestions} speakers={bySession} />}
           progressState={statusBarState}

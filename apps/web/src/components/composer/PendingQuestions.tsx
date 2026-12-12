@@ -12,7 +12,10 @@ export function PendingQuestions({ questions, speakers }: {
   const dock = useRef<HTMLDetailsElement>(null);
   const latestId = questions.at(-1)?.id;
   useLayoutEffect(() => {
-    if (dock.current) dock.current.open = true;
+    if (!dock.current) return;
+    const mobileConversation = window.matchMedia('(max-width: 640px)').matches
+      && Boolean(document.querySelector('.app.mobile-screen-conversation'));
+    dock.current.open = !mobileConversation;
   }, [latestId]);
 
   if (!questions.length) return null;

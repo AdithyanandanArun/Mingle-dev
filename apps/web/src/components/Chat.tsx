@@ -11,6 +11,7 @@ import { TranscriptList } from './TranscriptList';
 import { GroupConversation } from './group/GroupConversation';
 import { Composer } from './Composer';
 import { GitBar } from './git/GitBar';
+import { MobileNeedsYou } from './mobile/MobileNeedsYou';
 import { TeamSessionView } from './team-chat/TeamSessionView';
 import { useTeamStructure } from '../lib/team-structure-context';
 import { TeamConsentBanner } from './team-orchestration/settings/TeamConsentBanner';
@@ -359,12 +360,8 @@ function SingleSessionPane() {
         </button>
       ) : null}
       </div>
-      {pending.length ? <button type="button" className="mobile-needs-you" onClick={() => {
-        const target = scroller.current?.querySelector<HTMLElement>('[data-approval-id]');
-        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }} aria-label={`${pending.length} approval${pending.length === 1 ? '' : 's'} need your attention`}>
-        <span>Needs you</span><strong>{pending.length} approval{pending.length === 1 ? '' : 's'}</strong><span>Review action</span>
-      </button> : null}
+      <MobileNeedsYou approvals={pending} questions={allQuestions.filter((question) => question.sessionId === session.id && question.status === 'pending')}
+        providers={new Map([[session.id, session.provider]])} />
       <Composer key={session.id} session={session} progressState={statusBarState}
         helperCount={subagents.filter((item) => item.status === 'running').length + delegatedSubagents.filter((item) => item.status === 'running').length} />
       </>}

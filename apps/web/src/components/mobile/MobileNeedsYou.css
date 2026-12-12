@@ -1,0 +1,34 @@
+@media (max-width: 640px) {
+  .app.mobile-screen-conversation .composer-question-dock { display: none; }
+  .app.mobile-screen-conversation .chat__inner > .approval,
+  .app.mobile-screen-conversation .group-transcript .approval { display: none; }
+  .app.mobile-screen-conversation .mobile-needs-you {
+    display: flex; align-items: center; gap: 8px; width: calc(100% - 20px); min-height: 38px;
+    margin: 4px auto 0; padding: 5px 10px; border: 1px solid var(--line-soft); border-radius: 10px;
+    background: var(--bg-panel); color: var(--fg-1); text-align: left; font-size: 12px;
+  }
+  .app.mobile-screen-conversation .mobile-needs-you strong { color: var(--warn); font-weight: 600; }
+  .app.mobile-screen-conversation .mobile-needs-you span:last-child { margin-left: auto; color: var(--fg-3); }
+  .app.mobile-screen-conversation .mobile-needs-sheet {
+    position: fixed; inset: auto 0 0; box-sizing: border-box; width: 100%; max-width: none;
+    max-height: min(84dvh, 760px); margin: 0; padding: 0; overflow: hidden;
+    border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 18px 18px 0 0;
+    background: var(--bg-app); color: var(--fg-0); box-shadow: 0 -18px 60px rgba(0, 0, 0, .42);
+  }
+  .app.mobile-screen-conversation .mobile-needs-sheet[open] { display: flex; flex-direction: column; }
+  .app.mobile-screen-conversation .mobile-needs-sheet::backdrop { background: rgba(0, 0, 0, .56); }
+  .app.mobile-screen-conversation .mobile-needs-sheet__header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none;
+    padding: 14px 16px 12px; border-bottom: 1px solid var(--line-soft);
+  }
+  .app.mobile-screen-conversation .mobile-needs-sheet__header h2 { margin: 0; font-size: 16px; }
+  .app.mobile-screen-conversation .mobile-needs-sheet__header p { margin: 2px 0 0; color: var(--fg-3); font-size: 12px; }
+  .app.mobile-screen-conversation .mobile-needs-sheet__close { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line-soft); border-radius: 50%; background: var(--bg-panel); color: var(--fg-1); }
+  .app.mobile-screen-conversation .mobile-needs-sheet__body { display: grid; gap: 12px; overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); }
+  .app.mobile-screen-conversation .mobile-needs-sheet__question,
+  .app.mobile-screen-conversation .mobile-needs-sheet__item { display: grid; gap: 7px; }
+  .app.mobile-screen-conversation .mobile-needs-sheet__source { display: flex; align-items: center; gap: 6px; padding-inline: 3px; color: var(--fg-2); font-size: 12px; }
+  .app.mobile-screen-conversation .mobile-needs-sheet .approval,
+  .app.mobile-screen-conversation .mobile-needs-sheet .question-card { margin: 0; }
+  .app.mobile-screen-conversation .mobile-needs-sheet :is(.approval__actions > button, .question-card__actions > button) { min-height: 44px; }
+}
