@@ -427,22 +427,26 @@
   .app.mobile-screen-conversation .composer__bar { align-items: center; min-height: 42px; padding: 2px 7px 6px; }
   .app.mobile-screen-conversation .composer__controls { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; gap: 2px; overflow: hidden; }
   .app.mobile-screen-conversation .composer__mode-label { display: none; }
+  .app.mobile-screen-conversation .composer:has(.composer__input:not(:placeholder-shown)) .composer__mode-label {
+    display: block; position: absolute; top: 4px; right: 10px; max-width: calc(100% - 20px);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  }
   .app.mobile-screen-conversation .group-composer__agents {
-    display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 42px; height: 38px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 44px;
     padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg-hover); color: var(--fg-1);
     font-size: 11px;
   }
   .app.mobile-screen-conversation .group-composer__agents:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
   .app.mobile-screen-conversation .composer__model-picker { width: min(32vw, 124px); max-width: min(32vw, 124px); min-width: 0; }
   .app.mobile-screen-conversation .composer__select--policy { width: min(23vw, 90px); max-width: min(23vw, 90px); min-width: 0; }
-  .app.mobile-screen-conversation .composer__select { min-height: 36px; height: 36px; padding-inline: 7px; font-size: 12px; }
+  .app.mobile-screen-conversation .composer__select { min-height: 44px; height: 44px; padding-inline: 5px; font-size: 12px; }
   .app.mobile-screen-conversation .composer__advanced,
   .app.mobile-screen-conversation .composer__context-button,
-  .app.mobile-screen-conversation .composer-history__trigger { width: 38px; height: 38px; min-width: 38px; }
+  .app.mobile-screen-conversation .composer-history__trigger { width: 44px; height: 44px; min-width: 44px; }
   .app.mobile-screen-conversation .composer__send { flex: none; gap: 2px; }
   .app.mobile-screen-conversation .composer-mobile-tools { position: relative; display: flex; align-items: center; }
   .app.mobile-screen-conversation .composer-mobile-tools__trigger {
-    display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--line-soft);
+    display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line-soft);
     border-radius: 50%; background: var(--bg-hover); color: var(--fg-1);
   }
   .app.mobile-screen-conversation .composer-mobile-tools__trigger[aria-expanded='true'] { color: var(--fg-0); border-color: var(--line-strong); }
@@ -451,8 +455,8 @@
     position: absolute; z-index: 20; right: 0; bottom: calc(100% + 8px); display: flex; gap: 5px;
     padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-raised); box-shadow: var(--shadow-pop);
   }
-  .app.mobile-screen-conversation .composer__send .sendbtn { width: 42px; height: 42px; }
-  .app.mobile-screen-conversation .composer__send .attachment-drafts__button { width: 38px; height: 38px; }
+  .app.mobile-screen-conversation .composer__send .sendbtn { width: 44px; height: 44px; }
+  .app.mobile-screen-conversation .composer__send .attachment-drafts__button { width: 44px; height: 44px; }
   .app.mobile-screen-conversation .composer__note { padding-inline: 4px; }
   .app.mobile-screen-conversation .jump { bottom: 8px; right: 12px; }
   .app.mobile-screen-conversation .chat [data-message-id],
