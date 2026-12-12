@@ -212,10 +212,13 @@ interface MingleState {
 function resolveSelection(s: Pick<MingleState, 'boot' | 'activeProjectId' | 'sessionByProject' | 'teamSessionsByProject' | 'selectedTeamSessionByProject'>, boot: Bootstrap): Pick<MingleState, 'activeProjectId' | 'sessionByProject'> {
   let projectId = s.activeProjectId;
   const realProjects = boot.projects.filter((project) => !project.isExample);
+  // Example workspaces can be selected deliberately, but must never be restored from
+  // the previous process or auto-selected as the default project.
+  const selectedExampleStillExists = Boolean(s.boot && projectId && boot.projects.some((project) => project.id === projectId && project.isExample));
   // Electron reserves a new loopback port each launch. Restore the durable device selection
   // on first load, then leave navigation in this window alone during background refreshes.
   if (!s.boot && realProjects.some((project) => project.id === boot.lastProjectId)) projectId = boot.lastProjectId!;
-  if (!projectId || !realProjects.some((project) => project.id === projectId)) {
+  if (!projectId || (!realProjects.some((project) => project.id === projectId) && !selectedExampleStillExists)) {
     const recentSession = [...boot.sessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .find((session) => realProjects.some((project) => project.id === session.projectId));
     projectId = recentSession?.projectId ?? realProjects[realProjects.length - 1]?.id ?? null;

@@ -55,6 +55,29 @@ it('shows an empty workspace when only legacy example data is available', async 
   expect(rememberProject).not.toHaveBeenCalled();
 });
 
+it('keeps a manually selected example project through bootstrap changes without saving it as a device preference', async () => {
+  const { useMingle } = await import('./store');
+  bootstrap.mockResolvedValue(payload());
+  await useMingle.getState().refreshNow();
+  expect(useMingle.getState().activeProjectId).toBe('recent');
+  await vi.waitFor(() => expect(rememberProject).toHaveBeenCalledWith('recent'));
+  rememberProject.mockClear();
+
+  useMingle.getState().selectProject('example');
+  expect(useMingle.getState().activeProjectId).toBe('example');
+  expect(rememberProject).not.toHaveBeenCalled();
+
+  bootstrap.mockResolvedValue({
+    ...payload(), version: 'approval-arrived',
+    approvals: [{ id: 'approval', sessionId: 'example-session', tool: 'command', description: 'Review command', input: {}, status: 'pending', createdAt: '2026-12-12T00:00:00.000Z' }],
+  });
+  await useMingle.getState().refreshNow();
+
+  expect(useMingle.getState().boot?.approvals).toHaveLength(1);
+  expect(useMingle.getState().activeProjectId).toBe('example');
+  expect(rememberProject).not.toHaveBeenCalled();
+});
+
 it('serializes project saves so a slow earlier request cannot overwrite a newer selection', async () => {
   let finishFirst!: () => void;
   rememberProject.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
