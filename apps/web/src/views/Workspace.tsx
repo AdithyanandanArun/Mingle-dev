@@ -1,5 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
-import { FileCode2, X } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { BookOpen, FileCode2, FolderTree, GitBranch, Globe, ListTodo, Network, SquareTerminal, X, ChevronLeft } from 'lucide-react';
 import { useMingle } from '../store/store';
 import { isDirty, useEditor } from '../store/editor';
 import { cx } from '../lib/format';
@@ -7,6 +7,7 @@ import { usePresence } from '../lib/motion';
 import { Boundary, Badge, Spinner } from '../components/ui';
 import { SessionPane } from '../components/Chat';
 import { ContextPane } from '../components/ContextPane';
+import '../styles/mobile-tools.css';
 
 const EditorPane = lazy(() => import('../components/EditorPane'));
 const TerminalPanel = lazy(() => import('../components/TerminalPanel'));
@@ -35,6 +36,8 @@ function CenterTabs() {
 }
 
 export function Workspace() {
+  const [mobileTool, setMobileTool] = useState<string | null>(null);
+  const [workbenchOpen, setWorkbenchOpen] = useState(false);
   const centerTab = useMingle((s) => s.centerTab);
   const tabs = useEditor((s) => s.tabs);
   const terminalOpen = useMingle((s) => s.terminalOpen);
@@ -42,6 +45,7 @@ export function Workspace() {
   const termHeight = useMingle((s) => s.terminalHeight);
   const contextOpen = useMingle((s) => s.contextOpen);
   const editorActive = centerTab !== 'session' && tabs.some((t) => t.key === centerTab);
+  const mobileToolMode = Boolean(mobileTool || contextOpen || terminalOpen || editorActive);
   const drag = useRef<{ y: number; h: number } | null>(null);
   const wasTerminalOpen = useRef(terminalOpen);
   const terminalFocusFrame = useRef<number | null>(null);
@@ -49,6 +53,12 @@ export function Workspace() {
   useEffect(() => {
     if (centerTab !== 'session' && !tabs.some((t) => t.key === centerTab)) useMingle.getState().setCenterTab('session');
   }, [centerTab, tabs]);
+  useEffect(() => {
+    if (editorActive && mobileTool === 'files' && window.matchMedia('(max-width: 640px)').matches) {
+      setMobileTool('editor');
+      useMingle.getState().toggleContext(false);
+    }
+  }, [editorActive, mobileTool]);
   useEffect(() => {
     if (terminalOpen) {
       wasTerminalOpen.current = true;
@@ -80,7 +90,20 @@ export function Workspace() {
   }, [onDrag]);
 
   return (
-    <div className={cx('workspace', contextOpen && 'has-context')}>
+    <div className={cx('workspace', contextOpen && 'has-context', mobileToolMode && 'mobile-tool-mode')}>
+      <nav className="mobile-workbench" aria-label="Session workbench">
+        {mobileToolMode ? <button type="button" className="mobile-workbench__back" onClick={() => { setMobileTool(null); setWorkbenchOpen(false); useMingle.getState().toggleContext(false); useMingle.getState().toggleTerminal(false); useMingle.getState().setCenterTab('session'); }}><ChevronLeft size={16} /> Session</button> : <button type="button" className="mobile-workbench__trigger" aria-expanded={workbenchOpen} onClick={() => setWorkbenchOpen((open) => !open)}><span><FolderTree size={15} /> Workbench</span><span className="mobile-workbench__hint">Files, Git, terminal & more</span></button>}
+        {!mobileToolMode && workbenchOpen ? <div className="mobile-workbench__tools">
+          <button type="button" onClick={() => { setMobileTool('files'); setWorkbenchOpen(false); useMingle.getState().setContextTab('files'); }}><FolderTree size={15} />Files</button>
+          <button type="button" onClick={() => { setMobileTool('git'); setWorkbenchOpen(false); useMingle.getState().setContextTab('changes'); }}><GitBranch size={15} />Git</button>
+          <button type="button" onClick={() => { setMobileTool('terminal'); setWorkbenchOpen(false); useMingle.getState().toggleTerminal(true); }}><SquareTerminal size={15} />Terminal</button>
+          <button type="button" onClick={() => { setMobileTool('browser'); setWorkbenchOpen(false); useMingle.getState().setContextTab('browser'); }}><Globe size={15} />Browser</button>
+          <button type="button" onClick={() => { setMobileTool('memory'); setWorkbenchOpen(false); useMingle.getState().setContextTab('memory'); }}><BookOpen size={15} />Memory</button>
+          <button type="button" onClick={() => useMingle.getState().setView('tasks')}><ListTodo size={15} />Tasks</button>
+          <button type="button" onClick={() => useMingle.getState().setView('team-structure')}><Network size={15} />Team</button>
+        </div> : null}
+        {mobileToolMode ? <span className="mobile-workbench__title">{mobileTool === 'git' ? 'Git changes' : mobileTool === 'files' ? 'Files' : mobileTool === 'browser' ? 'Browser' : mobileTool === 'memory' ? 'Project memory' : mobileTool === 'terminal' ? 'Terminal' : editorActive ? 'Editor' : 'Session'}</span> : null}
+      </nav>
       <div className="workspace__center">
         <CenterTabs />
         <div className="workspace__main">

@@ -1,0 +1,62 @@
+.mobile-workbench { display: none; }
+.mobile-git-actions { display: none; }
+
+@media (max-width: 640px) {
+  .mobile-workbench {
+    box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; flex: none; width: 100%; min-width: 0; padding: 7px 12px;
+    border-bottom: 1px solid var(--line-soft); background: var(--bg-panel); color: var(--fg-1);
+  }
+  .workspace { flex-direction: column; width: 100%; min-width: 0; }
+  .workspace__center { width: 100%; min-width: 0; min-height: 0; }
+  .mobile-workbench__trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 34px; border: 0; padding: 0; background: transparent; color: var(--fg-1); font: inherit; font-size: 12px; font-weight: 650; }
+  .mobile-workbench__trigger > span:first-child { display: flex; align-items: center; gap: 7px; }
+  .mobile-workbench__hint { color: var(--fg-3); font-size: 11px; font-weight: 450; }
+  .mobile-workbench__tools { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; }
+  .mobile-workbench__tools::-webkit-scrollbar { display: none; }
+  .mobile-workbench__tools button, .mobile-workbench__back {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+    min-height: 36px; border: 1px solid var(--line-soft); border-radius: 9px; padding: 0 11px;
+    background: var(--bg-raised); color: var(--fg-1); font: inherit; font-size: 12px; font-weight: 600;
+  }
+  .mobile-workbench__tools button:active, .mobile-workbench__back:active { background: var(--accent-soft); }
+  .mobile-workbench__back { align-self: flex-start; padding-inline: 8px; border: 0; background: transparent; }
+  .mobile-workbench__title { position: absolute; left: 50%; transform: translateX(-50%); color: var(--fg-0); font-size: 13px; font-weight: 650; pointer-events: none; }
+  .workspace.mobile-tool-mode { position: relative; }
+  .workspace.mobile-tool-mode .workspace__center { min-height: 0; }
+  .workspace.mobile-tool-mode.has-context > .workspace__center { visibility: hidden; }
+  .context.is-open { position: fixed; inset: 0; z-index: 80; width: 100vw; height: 100dvh; transform: none; opacity: 1; box-shadow: none; }
+  .context__content { width: 100%; min-width: 0; height: 100dvh; border: 0; }
+  .context__heading { min-height: 48px; padding: 8px 14px; font-size: 14px; }
+  .context__tabs { gap: 4px; overflow-x: auto; padding: 5px 10px 9px; scrollbar-width: none; }
+  .context__tabs::-webkit-scrollbar { display: none; }
+  .ctab { flex: none; min-height: 38px; padding-inline: 10px; }
+  .context__body { flex: 1; min-height: 0; }
+  .context-scrim { display: none !important; }
+  .mobile-git-actions { display: block; flex: none; padding: 6px 9px; border-bottom: 1px solid var(--line-soft); }
+  .mobile-git-actions .composer-wrap, .mobile-git-actions .gitbar { display: flex; width: 100%; flex-wrap: wrap; }
+  .mobile-git-actions .gitbar { gap: 5px; }
+  .mobile-git-actions .gitbar__branch { max-width: 100%; }
+  .context__panel--changes .changes-panel { min-height: 0; }
+  .context__panel--changes .panel-tools { display: none; }
+  .workspace__term { position: fixed; inset: 0; z-index: 81; width: 100vw; height: 100dvh !important; min-height: 0; border: 0; }
+  .term { flex: 1; min-height: 0; }
+  .term__bar { flex-wrap: wrap; gap: 3px; padding: 6px 8px; }
+  .term__label { max-width: 35vw; }
+  .term__body { flex: 1; min-height: 0; }
+  .term__host { min-height: 0; }
+  .workspace__term .resizer { display: none; }
+  .workspace.mobile-tool-mode:not(.has-context) .workspace__main { min-height: 0; }
+  .workspace.mobile-tool-mode:not(.has-context) .ctabs { display: flex; }
+  .tasks { min-height: 0; }
+  .tasks__main { overflow: auto; }
+  .tasks .viewbar { align-items: flex-start; flex-wrap: wrap; gap: 9px; padding: 12px; }
+  .tasks .viewbar > div:first-child { width: 100%; }
+  .board { display: flex; flex-direction: column; gap: 8px; overflow: visible; padding: 0 10px 14px; }
+  .col { min-width: 0; width: 100%; max-height: none; }
+  .col__head { position: sticky; top: 0; z-index: 2; background: var(--bg-panel); }
+  .col__body { display: grid; grid-template-columns: 1fr; gap: 7px; padding: 8px; }
+  .tcard { min-height: 64px; padding: 11px; }
+  .drawer { --drawer-width: 100vw; position: fixed; inset: 0; z-index: 90; width: 100vw; border: 0; border-radius: 0; box-shadow: none; }
+  .drawer__head, .drawer__body { width: 100%; min-width: 0; }
+  .drawer__body { padding: 14px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+}

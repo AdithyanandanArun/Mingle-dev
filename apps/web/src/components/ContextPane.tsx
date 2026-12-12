@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, FileText, GitCompare, Globe, Info, X } from 'lucide-react';
-import { useActiveSession, useMingle, type ContextTab } from '../store/store';
+import { useActiveSession, useMingle, useProject, type ContextTab } from '../store/store';
 import { useBrowserStore } from '../store/browser';
 import { cx } from '../lib/format';
 import { Boundary, IconButton } from './ui';
@@ -9,6 +9,7 @@ import { Files } from './context/Files';
 import { Changes } from './context/Changes';
 import { Browser } from './context/Browser';
 import { ProjectMemory } from './context/ProjectMemory';
+import { GitBar } from './git/GitBar';
 
 const TABS: { id: ContextTab; label: string; icon: typeof Info }[] = [
   { id: 'overview', label: 'Overview', icon: Info },
@@ -26,6 +27,7 @@ export function ContextPane() {
   const listRef = useRef<HTMLDivElement>(null);
   const focusReturnFrame = useRef<number | null>(null);
   const session = useActiveSession();
+  const project = useProject();
   const browserLive = useBrowserStore((s) => (session ? s.states[session.id]?.status === 'connected' : false));
   useEffect(() => setVisited((v) => (v.has(tab) ? v : new Set(v).add(tab))), [tab]);
   useEffect(() => () => { if (focusReturnFrame.current !== null) window.cancelAnimationFrame(focusReturnFrame.current); }, []);
@@ -66,10 +68,10 @@ export function ContextPane() {
       </div>
       <div className="context__body">
         {TABS.map(({ id }) => (
-          <div key={id} role="tabpanel" id={`ctx-panel-${id}`} aria-labelledby={`ctx-tab-${id}`} hidden={tab !== id} className="context__panel">
+          <div key={id} role="tabpanel" id={`ctx-panel-${id}`} aria-labelledby={`ctx-tab-${id}`} hidden={tab !== id} className={`context__panel context__panel--${id}`}>
             {id === 'browser' || visited.has(id) ? (
               <Boundary label={`${id[0]!.toUpperCase()}${id.slice(1)}`}>
-                {id === 'overview' ? <Overview /> : id === 'files' ? <Files active={tab === id} /> : id === 'changes' ? <Changes active={tab === id} /> : id === 'memory' ? <ProjectMemory active={tab === id && open} /> : <Browser active={tab === id && open} />}
+                {id === 'overview' ? <Overview /> : id === 'files' ? <Files active={tab === id} /> : id === 'changes' ? <><div className="mobile-git-actions">{project ? <GitBar project={project} session={session ?? null} /> : null}</div><Changes active={tab === id} /></> : id === 'memory' ? <ProjectMemory active={tab === id && open} /> : <Browser active={tab === id && open} />}
               </Boundary>
             ) : null}
           </div>
