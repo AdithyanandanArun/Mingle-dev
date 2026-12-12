@@ -185,3 +185,11 @@
   .settings-page__content .settings-page__section { min-width:0; }
   .settings-page__content input,.settings-page__content select,.settings-page__content button { max-width:100%; }
 }
+@media (max-width:640px) {
+  .settings-mobile-index label { border-color:var(--line-soft); min-height:48px; }
+  .settings-mobile-index input { font-size:16px; }
+  .settings-mobile-index button,.settings-mobile-back { min-height:44px; }
+  .settings-mobile-empty { padding:12px; color:var(--fg-2); }
+  .settings-page__content[data-mobile-detail="false"] { display:none; }
+  .settings-page__content[data-mobile-detail="true"] { width:100%; }
+}

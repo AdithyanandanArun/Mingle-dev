@@ -232,7 +232,7 @@ export function Onboarding({ providers, isExampleWorkspace = false, returnFocus,
               <div className="onboarding__section-heading"><div><h2>Provider availability</h2><p>Local diagnostics from this Mingle runtime</p></div><span>{availableCount} of {providers.length} available</span></div>
               {providers.length ? <div className="onboarding__provider-grid">{providers.map((provider) => <ProviderCard provider={provider} key={provider.id} />)}</div>
                 : <div className="onboarding__empty-provider"><CircleHelp size={17} /><p>No provider availability has been reported by the local runtime yet.</p></div>}
-              <div className="onboarding__provider-note"><LockKeyhole size={13} /><p>Available means Mingle detected a local provider runtime. Sign-in and model access are checked separately when you choose to run a session.</p></div>
+              <div className="onboarding__provider-note"><LockKeyhole size={13} /><p>Agents run on this computer through your provider tools. A Mingle account is optional. To use your phone, open Settings → Remote access and follow the home-screen setup.</p></div>
             </section>
           </> : null}
 

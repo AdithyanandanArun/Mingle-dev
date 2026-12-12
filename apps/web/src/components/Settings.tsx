@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import type { AppSettings, Project, ProviderInfo, ProviderModel } from '@mingle/contracts';
 import { useMingle, type SettingsSection } from '../store/store';
@@ -53,6 +53,8 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
+  const settingsSearchRef = useRef<HTMLInputElement>(null);
+  const mobileDetail = category !== 'general';
 
   const refreshAntigravityAfterInstall = useCallback(async () => {
     await useMingle.getState().refreshNow();
@@ -140,11 +142,11 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
         {CATEGORIES.filter((item) => item.id !== 'project' || project).map((item) => <button type="button" key={item.id} data-section={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => setCategory(item.id)}>{item.name}</button>)}
       </nav>
       <div className="settings-mobile-index">
-        <label><Search size={16} aria-hidden="true" /><input type="search" value={categoryQuery} onChange={(event) => setCategoryQuery(event.target.value)} placeholder="Search settings" aria-label="Search settings categories" /></label>
-        <div>{CATEGORIES.filter((item) => (item.id !== 'project' || project) && item.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())).map((item) => <button type="button" key={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => setCategory(item.id)}><span>{item.name}</span><ChevronRight size={17} /></button>)}</div>
+        <label><Search size={16} aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={categoryQuery} onChange={(event) => setCategoryQuery(event.target.value)} placeholder="Search settings" aria-label="Search settings categories" /></label>
+        <div>{CATEGORIES.filter((item) => (item.id !== 'project' || project) && item.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())).map((item) => <button type="button" key={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => { setCategory(item.id); setCategoryQuery(''); }}><span>{item.name}</span><ChevronRight size={17} /></button>)}{!CATEGORIES.some((item) => (item.id !== 'project' || project) && item.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())) ? <p className="settings-mobile-empty">No settings found.</p> : null}</div>
       </div>
-      <button type="button" className="settings-mobile-back" onClick={() => setCategory('general')}><ArrowLeft size={16} /> All settings</button>
-      <div className="settings-page__content">
+      <button type="button" className="settings-mobile-back" onClick={() => { setCategory('general'); requestAnimationFrame(() => settingsSearchRef.current?.focus()); }}><ArrowLeft size={16} /> All settings</button>
+      <div className="settings-page__content" data-mobile-detail={mobileDetail}>
       {error ? <InlineError>{error}</InlineError> : null}
       {category === 'remote' ? <RemoteAccessSettings /> : null}
       {category === 'account' ? <AccountSettings settings={settings} /> : null}
