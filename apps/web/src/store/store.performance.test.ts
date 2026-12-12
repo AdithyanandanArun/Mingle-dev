@@ -193,12 +193,13 @@ describe('long single-agent session hot paths', () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { writes.push(value); storage.set(key, value); } });
     vi.stubGlobal('window', win);
-    vi.stubGlobal('document', { addEventListener() { /* unused */ }, removeEventListener() { /* unused */ }, visibilityState: 'visible' });
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    vi.stubGlobal('document', doc);
     vi.stubGlobal('location', win.location);
     vi.stubGlobal('WebSocket', FakeSocket);
     const store = await import('./store');
     useMingle = store.useMingle;
-    return { ...store, win, writes, socket: () => FakeSocket.instances[0] };
+    return { ...store, win, doc, writes, socket: () => FakeSocket.instances[0] };
   }
 
   async function serialized<T>(run: () => Promise<T>): Promise<{ result: T; calls: number; chars: number }> {
@@ -218,6 +219,24 @@ describe('long single-agent session hot paths', () => {
     ? 1 + Object.values(value).reduce<number>((sum, item) => sum + nodes(item), 0) : 0);
 
   afterEach(() => vi.useRealTimers());
+
+  it('refreshes on resume with an open socket and reconnects after the socket closes', async () => {
+    const { useMingle: store, win, doc, socket } = await startStore();
+    const activeSocket = socket()!;
+    activeSocket.readyState = FakeSocket.OPEN;
+    bootstrap.mockClear();
+
+    win.dispatchEvent(new Event('pageshow'));
+    await vi.waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(1));
+    expect(FakeSocket.instances).toHaveLength(1);
+
+    bootstrap.mockClear();
+    activeSocket.readyState = 3;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(FakeSocket.instances).toHaveLength(2));
+    expect(bootstrap).not.toHaveBeenCalled();
+    expect(store.getState().connection).toBe('connecting');
+  });
 
   it('compares an unchanged bootstrap structurally: no whole-body serialization, one visit per node, no update', async () => {
     const { useMingle: store } = await startStore();
