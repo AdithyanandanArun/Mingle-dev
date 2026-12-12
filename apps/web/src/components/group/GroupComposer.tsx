@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, AtSign, FilePlus2, Square, X } from 'lucide-react';
+import { ArrowUp, AtSign, FilePlus2, Plus, Square, Users, X } from 'lucide-react';
 import type { AttachmentRef, GroupSnapshot, NativeActionCatalog, Provider, Session } from '@mingle/contracts';
 import { useMingle } from '../../store/store';
 import { api, errorMessage } from '../../lib/api';
@@ -69,6 +69,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
   const fileMentionTrigger = useRef<FileMentionTrigger | null>(null);
   const filePickerRestoreCaret = useRef<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,6 +154,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
   const anyBusy = members.some((member) => isBusy(sessionOf(member.sessionId)));
 
   const empty = draft.trim().length === 0 && attachments.length === 0 && attachmentDraft.uploads.length === 0;
+  const mobileViewport = window.matchMedia('(max-width: 640px)').matches;
   const local = attachments.length || attachmentDraft.uploads.length ? null : LOCAL_COMMAND.exec(draft.trim());
   const compactText = maskNonActionable(draft).trim();
   const compactCandidate = /^\/compact(?:\b|$)/i.test(compactText) || /^@[A-Za-z0-9_-]+\s+\/compact(?:\b|$)/i.test(compactText);
@@ -472,7 +474,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
           id={`composer-${anchor.id}`} ref={ref} className="composer__input" rows={1} value={draft}
           role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open}
           aria-controls={open ? pickerId : undefined} aria-activedescendant={open ? `${pickerId}-option-${active}` : undefined}
-          placeholder="Message the group — @handle targets one agent; @/path adds file context…"
+          placeholder={mobileViewport ? 'Message group · @handle routes to an agent' : 'Message the group — @handle targets one agent; @/path adds file context…'}
           onChange={(event) => {
             const next = event.target.value;
             const nextCaret = event.target.selectionStart ?? next.length;
@@ -526,12 +528,20 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
         </div> : null}
         <div className="composer__bar">
           <div className="composer__controls">
+            <button type="button" className="group-composer__agents" aria-label="Open group agents and progress" onClick={onOpenMembers}>
+              <Users size={15} /><span>{members.length}</span>
+            </button>
             <span className="composer__mode-label" aria-live="polite">{planningMode ? 'Plan · read-only' : ''}</span>
           </div>
           <div className="composer__send">
-            <ContextUsage session={recipients.length === 1 ? sessionOf(recipients[0]!.sessionId) ?? null : null} disabled={sending || connection !== 'online'} disabledReason={blocker ?? undefined} />
-            <button type="button" className="composer__context-button" onClick={() => openFilePicker()} disabled={sending || connection !== 'online'} aria-label="Add workspace file context" title="Add a file from the targeted worktree, or type @/path"><FilePlus2 size={15} /></button>
-            <AttachmentDrafts scope={{ kind: 'group', id: snapshot.group.id }} busy={attachmentDraft.busy} onFiles={attachmentDraft.addFiles} disabled={sending || Boolean(blocker)} />
+            <div className={cx('composer-mobile-tools', mobileToolsOpen && 'is-open')}>
+              <button type="button" className="composer-mobile-tools__trigger" aria-label="More composer actions" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen((value) => !value)}><Plus size={18} /></button>
+              <div className="composer-mobile-tools__tray" aria-label="More composer actions">
+                <ContextUsage session={recipients.length === 1 ? sessionOf(recipients[0]!.sessionId) ?? null : null} disabled={sending || connection !== 'online'} disabledReason={blocker ?? undefined} />
+                <button type="button" className="composer__context-button" onClick={() => { openFilePicker(); setMobileToolsOpen(false); }} disabled={sending || connection !== 'online'} aria-label="Add workspace file context" title="Add a file from the targeted worktree, or type @/path"><FilePlus2 size={15} /></button>
+                <AttachmentDrafts scope={{ kind: 'group', id: snapshot.group.id }} busy={attachmentDraft.busy} onFiles={attachmentDraft.addFiles} disabled={sending || Boolean(blocker)} />
+              </div>
+            </div>
             {anyBusy ? <button type="button" className="sendbtn sendbtn--stop" onClick={() => void stopGroup(snapshot)} aria-label="Stop group runs" title="Stop group runs and pause queued work"><Square size={12} fill="currentColor" /></button> : null}
             {compactStatus?.status === 'running' ? <button type="button" className="sendbtn sendbtn--stop" onClick={stopCompaction} aria-label="Request cancellation of this compaction" title="Stop waiting and send a cancellation request"><Square size={12} fill="currentColor" /></button> :
               <button type="button" className="sendbtn" onClick={() => void submit()} disabled={sendDisabled}

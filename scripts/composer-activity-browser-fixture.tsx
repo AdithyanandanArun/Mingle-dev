@@ -35,7 +35,8 @@ useMingle.setState({ connection: 'online' });
 function Fixture() {
   const booted = useMingle((state) => state.boot !== null);
   if (!booted) return <p role="alert">Example bootstrap failed.</p>;
-  return <main className="composer-activity-fixture" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+  const mobile = window.matchMedia('(max-width: 640px)').matches;
+  return <main className={`composer-activity-fixture${mobile ? ' app mobile-screen-conversation' : ''}`} style={{ height: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative' }}>
     <p role="status" className="composer-activity-fixture__label">Example workspace · fixture data only · no provider or cloud access</p>
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <SessionPane />

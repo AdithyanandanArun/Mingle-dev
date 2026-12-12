@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, FilePlus2, History, SlidersHorizontal, Square } from 'lucide-react';
+import { ArrowUp, FilePlus2, History, Plus, SlidersHorizontal, Square } from 'lucide-react';
 import type { AttachmentRef, ProviderModel, Session, WorkflowLimits } from '@mingle/contracts';
 import { useMingle } from '../store/store';
 import { api, errorMessage, type ApiProviderFailure, type ProviderCatalog, type SessionPatch } from '../lib/api';
@@ -85,6 +85,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const ref = useRef<HTMLTextAreaElement>(null);
   const promptHistory = useRef<{ sessionId: string; items: string[]; index: number; draft: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const historyWrap = useRef<HTMLDivElement>(null);
   const compactController = useRef<{ controller: AbortController; targetSessionId: string; operationId: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -254,6 +255,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
         : provider && !provider.available ? `${PROVIDER_NAME[session.provider]} needs setup before you can send a message.`
           : null;
   const empty = draft.trim().length === 0 && attachments.length === 0 && attachmentDraft.uploads.length === 0;
+  const mobileViewport = window.matchMedia('(max-width: 640px)').matches;
   const compactDraftCommand = /^\/(compact)(?:\s.*)?$/i.exec(draft.trim());
   const localDraftCommand = compactDraftCommand ?? (attachments.length || attachmentDraft.uploads.length ? null : /^\/(new|stop|settings|model|effort|permissions|tier|skills|usage|import|status|diff|compact|help)(?:\s.*)?$/i.exec(draft.trim()));
   const compactIntent = localDraftCommand?.[1]?.toLowerCase() === 'compact';
@@ -621,7 +623,9 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
           aria-controls={suggestion && suggestions.length ? pickerId : undefined}
           aria-activedescendant={suggestion && suggestions.length ? `${pickerId}-option-${activeSuggestion}` : undefined}
           aria-description="Press Arrow Up in an empty composer to recall a submitted prompt, or open prompt history."
-          placeholder={planningMode ? 'Describe what to plan… or type @/path to add file context' : steerable ? 'Will steer the running agent…' : running ? 'Queued · will send when the agent finishes…' : autonomousMode && !workflowOpen ? 'Describe the goal to work through…' : 'Ask anything, or type @/path to add file context…'}
+          placeholder={mobileViewport
+            ? planningMode ? 'Plan this…' : steerable ? 'Steer the run…' : running ? 'Queue a message…' : autonomousMode && !workflowOpen ? 'Describe the goal…' : 'Ask anything…'
+            : planningMode ? 'Describe what to plan… or type @/path to add file context' : steerable ? 'Will steer the running agent…' : running ? 'Queued · will send when the agent finishes…' : autonomousMode && !workflowOpen ? 'Describe the goal to work through…' : 'Ask anything, or type @/path to add file context…'}
           onChange={(e) => {
             promptHistory.current = null;
             const nextDraft = e.target.value;
@@ -723,15 +727,20 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
               title={`Advanced settings · ${combinedDisplay}${autonomousMode && !workflowOpen ? ` · up to ${workflowLimits.maxTurns} turns` : ''}`} onClick={() => setAdvancedOpen(value => !value)}><SlidersHorizontal size={14} /></button>
           </div>
           <div className="composer__send">
-            {promptHistoryItems.length ? <div className="composer-history" ref={historyWrap}>
-              <button type="button" className="composer__context-button composer-history__trigger" aria-label="Prompt history" title="Choose a submitted prompt" aria-haspopup="listbox" aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}><History size={15} /></button>
-              {historyOpen ? <div className="composer-history__menu" role="listbox" aria-label="Submitted prompts">
-                {promptHistoryItems.map((item, index) => <button type="button" role="option" aria-selected={false} className="composer-history__item" key={`${index}:${item.slice(0, 40)}`} onClick={() => recallPrompt(item)}>{item.replace(/\s+/g, ' ')}</button>)}
-              </div> : null}
-            </div> : null}
-            <ContextUsage session={session} disabled={disabled} disabledReason={blocker ?? undefined} />
-            <button type="button" className="composer__context-button" onClick={() => openFilePicker()} disabled={!project || disabled} aria-label="Add workspace file context" title="Add a file from this worktree, or type @/path"><FilePlus2 size={15} /></button>
-            <AttachmentDrafts scope={{ kind: 'session', id: session.id }} busy={attachmentDraft.busy} onFiles={attachmentDraft.addFiles} disabled={sending || updating || Boolean(blocker)} />
+            <div className={cx('composer-mobile-tools', mobileToolsOpen && 'is-open')}>
+              <button type="button" className="composer-mobile-tools__trigger" aria-label="More composer actions" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen((value) => !value)}><Plus size={18} /></button>
+              <div className="composer-mobile-tools__tray" aria-label="More composer actions">
+                <ContextUsage session={session} disabled={disabled} disabledReason={blocker ?? undefined} />
+                {promptHistoryItems.length ? <div className="composer-history" ref={historyWrap}>
+                  <button type="button" className="composer__context-button composer-history__trigger" aria-label="Prompt history" title="Choose a submitted prompt" aria-haspopup="listbox" aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}><History size={15} /></button>
+                  {historyOpen ? <div className="composer-history__menu" role="listbox" aria-label="Submitted prompts">
+                    {promptHistoryItems.map((item, index) => <button type="button" role="option" aria-selected={false} className="composer-history__item" key={`${index}:${item.slice(0, 40)}`} onClick={() => { recallPrompt(item); setMobileToolsOpen(false); }}>{item.replace(/\s+/g, ' ')}</button>)}
+                  </div> : null}
+                </div> : null}
+                <button type="button" className="composer__context-button" onClick={() => { openFilePicker(); setMobileToolsOpen(false); }} disabled={!project || disabled} aria-label="Add workspace file context" title="Add a file from this worktree, or type @/path"><FilePlus2 size={15} /></button>
+                <AttachmentDrafts scope={{ kind: 'session', id: session.id }} busy={attachmentDraft.busy} onFiles={attachmentDraft.addFiles} disabled={sending || updating || Boolean(blocker)} />
+              </div>
+            </div>
             {compactStatus?.status === 'running' ? (
               <button type="button" className="sendbtn sendbtn--stop" onClick={stopCompaction} aria-label="Request cancellation of this compaction" title="Stop waiting and send a cancellation request"><Square size={12} fill="currentColor" /></button>
             ) : running && !['usage', 'import'].includes(localDraftCommand?.[1]?.toLowerCase() ?? '') ? (

@@ -425,14 +425,32 @@
     resize: none;
   }
   .app.mobile-screen-conversation .composer__bar { align-items: center; min-height: 42px; padding: 2px 7px 6px; }
-  .app.mobile-screen-conversation .composer__controls { min-width: 0; gap: 2px; }
-  .app.mobile-screen-conversation .composer__model-picker,
-  .app.mobile-screen-conversation .composer__select--policy { max-width: min(39vw, 150px); min-width: 0; }
+  .app.mobile-screen-conversation .composer__controls { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; gap: 2px; overflow: hidden; }
+  .app.mobile-screen-conversation .composer__mode-label { display: none; }
+  .app.mobile-screen-conversation .group-composer__agents {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 42px; height: 38px;
+    padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg-hover); color: var(--fg-1);
+    font-size: 11px;
+  }
+  .app.mobile-screen-conversation .group-composer__agents:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .app.mobile-screen-conversation .composer__model-picker { width: min(32vw, 124px); max-width: min(32vw, 124px); min-width: 0; }
+  .app.mobile-screen-conversation .composer__select--policy { width: min(23vw, 90px); max-width: min(23vw, 90px); min-width: 0; }
   .app.mobile-screen-conversation .composer__select { min-height: 36px; height: 36px; padding-inline: 7px; font-size: 12px; }
   .app.mobile-screen-conversation .composer__advanced,
   .app.mobile-screen-conversation .composer__context-button,
   .app.mobile-screen-conversation .composer-history__trigger { width: 38px; height: 38px; min-width: 38px; }
-  .app.mobile-screen-conversation .composer__send { gap: 2px; }
+  .app.mobile-screen-conversation .composer__send { flex: none; gap: 2px; }
+  .app.mobile-screen-conversation .composer-mobile-tools { position: relative; display: flex; align-items: center; }
+  .app.mobile-screen-conversation .composer-mobile-tools__trigger {
+    display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--line-soft);
+    border-radius: 50%; background: var(--bg-hover); color: var(--fg-1);
+  }
+  .app.mobile-screen-conversation .composer-mobile-tools__trigger[aria-expanded='true'] { color: var(--fg-0); border-color: var(--line-strong); }
+  .app.mobile-screen-conversation .composer-mobile-tools__tray { display: none; }
+  .app.mobile-screen-conversation .composer-mobile-tools.is-open .composer-mobile-tools__tray {
+    position: absolute; z-index: 20; right: 0; bottom: calc(100% + 8px); display: flex; gap: 5px;
+    padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-raised); box-shadow: var(--shadow-pop);
+  }
   .app.mobile-screen-conversation .composer__send .sendbtn { width: 42px; height: 42px; }
   .app.mobile-screen-conversation .composer__send .attachment-drafts__button { width: 38px; height: 38px; }
   .app.mobile-screen-conversation .composer__note { padding-inline: 4px; }
@@ -443,11 +461,26 @@
   .app.mobile-screen-conversation .group-composer-dock { padding-bottom: env(safe-area-inset-bottom); }
   .app.mobile-screen-conversation .recips { max-height: 76px; overflow: auto; }
   .app.mobile-screen-conversation .composer-question-dock__toggle { min-height: 38px; }
-  .app.mobile-screen-conversation .mobile-needs-you {
-    display: flex; align-items: center; gap: 8px; width: calc(100% - 20px); min-height: 38px;
-    margin: 4px auto 0; padding: 5px 10px; border: 1px solid var(--line-soft); border-radius: 10px;
-    background: var(--bg-panel); color: var(--fg-1); text-align: left; font-size: 12px;
+  .app.mobile-screen-conversation .popover.composer-settings {
+    position: fixed !important; inset: auto 0 0 !important; top: auto !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+    width: 100% !important; max-width: 100% !important;
+    max-height: min(72dvh, 640px) !important; overflow: auto; padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0; border-bottom: 0; box-shadow: 0 -18px 60px rgba(0, 0, 0, .42);
   }
-  .app.mobile-screen-conversation .mobile-needs-you strong { color: var(--warn); font-weight: 600; }
-  .app.mobile-screen-conversation .mobile-needs-you span:last-child { margin-left: auto; color: var(--fg-3); }
+  .app.mobile-screen-conversation .popover.members {
+    position: fixed !important; inset: auto 0 0 !important; top: auto !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+    width: 100% !important; max-width: 100% !important; max-height: min(82dvh, 720px) !important; overflow: auto;
+    padding: 16px 14px calc(14px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; border-bottom: 0;
+  }
+  .app.mobile-screen-conversation .members :is(button, summary) { min-height: 44px; }
+  .app.mobile-screen-conversation .composer-settings :is(button, input, select, summary) { min-height: 44px; }
+  .app.mobile-screen-conversation .composer-settings__memory input { min-height: 0; width: 20px; height: 20px; }
+  .app.mobile-screen-conversation .composer-settings__memory { align-items: flex-start; }
+  .app.mobile-screen-conversation .composer-settings__field .composer__select { min-height: 44px; }
+  .app.mobile-screen-conversation .composer-mobile-tools__tray :is(.composer__context-button, .attachment-drafts__button) { width: 44px; height: 44px; min-width: 44px; }
 }
+
+.composer-mobile-tools { display: contents; }
+.composer-mobile-tools__trigger { display: none; }
+.composer-mobile-tools__tray { display: contents; }
+.group-composer__agents { display: none; }

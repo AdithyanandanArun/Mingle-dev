@@ -45,13 +45,17 @@ const QUESTIONS = [
 ];
 function freshWorld() {
   return {
-    sessionStatus: 'idle', questions: [], nativeChild: null, activeTool: null, delegated: [], steps: [], questionFailures: [], messages: [], queuedMessages: [],
+    sessionStatus: 'idle', questions: [], approvals: [], nativeChild: null, activeTool: null, delegated: [], steps: [], questionFailures: [], messages: [], queuedMessages: [],
     log: [], sockets: [],
   };
 }
 function questionRecord(overrides = {}) {
   return { id: QUESTION, sessionId: SESSION, runId: RUN, provider: 'claude', tool: 'AskUserQuestion', questions: QUESTIONS,
     status: 'pending', createdAt: iso(Date.now() - 30_000), resolvedAt: null, ...overrides };
+}
+function approvalRecord(overrides = {}) {
+  return { id: 'example-approval-1', sessionId: SESSION, tool: 'Example read', description: 'Example approval action for the mobile sheet.',
+    input: { path: 'example.txt' }, status: 'pending', createdAt: iso(Date.now() - 10_000), ...overrides };
 }
 function delegatedRecord(status = 'running') {
   return { id: 'example-model-delegation', parentSessionId: SESSION, childSessionId: 'example-child', name: 'example-reviewer', provider: 'claude', model: 'claude-example',
@@ -82,7 +86,7 @@ function bootstrapPayload() {
       serviceTier: 'standard', isolated: true, worktreePath: '/example/project/worktree', branch: 'example/session', providerSessionId: null, createdAt: at, updatedAt: at,
       error: null, inputTokens: 0, outputTokens: 0, costUsd: null, pinned: false, unread: false }],
     messages: [{ id: 'example-parent-request', sessionId: SESSION, role: 'user', content: 'Example request for the composer activity fixture', createdAt: at }, ...world.messages],
-    queuedMessages: world.queuedMessages, delegatedSubagents: world.delegated, tasks: [], events, approvals: [], plans: [], questions: world.questions, providers, settings,
+    queuedMessages: world.queuedMessages, delegatedSubagents: world.delegated, tasks: [], events, approvals: world.approvals, plans: [], questions: world.questions, providers, settings,
     version: 'Example fixture', runs, toolCalls, groups: [], workflows: [], lastProjectId: PROJECT,
   };
 }
@@ -120,6 +124,13 @@ async function handle(route) {
     const at = iso();
     Object.assign(question, match[2] === 'answer' ? { status: 'answered', answers: body, resolvedAt: at } : { status: 'cancelled', resolvedAt: at });
     return json(question);
+  }
+  if ((match = path.match(/^\/api\/approvals\/([^/]+)$/)) && method === 'POST') {
+    const approval = world.approvals.find((item) => item.id === match[1]);
+    if (!approval) return fail(404, 'Unknown Example approval.');
+    if (approval.status !== 'pending') return fail(409, 'This Example approval was already resolved.');
+    Object.assign(approval, { status: body?.decision === 'approved' ? 'approved' : 'denied' });
+    return json(approval);
   }
   if (/^\/api\/sessions\/[^/]+\/interrupt$/.test(path)) return json({ ok: true });
   aggregate.unmocked.push(`${method} ${path}`);
@@ -179,8 +190,8 @@ function ui(page) {
   const activity = page.locator('[role="log"] .chat-live-status');
   const rail = page.locator('.single-subagents').first();
   const toggle = rail.getByRole('button', { name: /^(Expand|Collapse) subagents$/ });
-  const card = (id = QUESTION) => page.locator(`.question-card[data-question-id="${id}"]`);
-  const pendingCards = page.locator('.question-card[aria-label="Provider question, pending"]');
+  const card = (id = QUESTION) => page.locator(`.mobile-needs-sheet[open] .question-card[data-question-id="${id}"], .composer-question-dock .question-card[data-question-id="${id}"]:visible`).first();
+  const pendingCards = page.locator('.question-card[aria-label="Provider question, pending"]:visible');
   return {
     input, composer, strip, activity, rail, toggle, card, pendingCards,
     async boxOf(locator) { return locator.evaluate((node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; }); },
@@ -489,10 +500,44 @@ try {
     assert.deepEqual(posts(`/api/questions/${QUESTION}/answer`).map((item) => item.body), [{ scope: ['Composer'], checks: ['Visual'] }]);
   }));
 
+  await test('mobile Needs you sheet keeps real approval and question actions together', () => withPage({
+    viewport: { width: 390, height: 844 }, setup: () => { world.approvals = [approvalRecord()]; world.questions = [questionRecord()]; },
+  }, async ({ page }) => {
+    await page.getByRole('button', { name: /Needs you/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Needs you' });
+    await sheet.waitFor();
+    assert.equal(await sheet.getByRole('region', { name: /Approval requested for Example read/ }).count(), 1);
+    assert.equal(await sheet.getByRole('region', { name: 'Provider question, pending' }).count(), 1);
+    assert.equal(await sheet.getByText('Example approval action for the mobile sheet.', { exact: true }).count(), 1);
+    await sheet.getByRole('button', { name: 'Approve', exact: true }).click();
+    await sheet.getByRole('region', { name: 'Approval requested for Example read' }).waitFor({ state: 'detached' });
+    assert.deepEqual(posts('/api/approvals/example-approval-1').map((item) => item.body), [{ decision: 'approved' }]);
+    assert.equal(await sheet.getByRole('region', { name: 'Provider question, pending' }).count(), 1);
+  }));
+
   await test('narrow 390px layout keeps the dock, strip, rail and composer inside the viewport', () => withPage({ viewport: { width: 390, height: 844 }, setup: () => { world.sessionStatus = 'waiting'; world.nativeChild = 'running'; world.steps = [{ id: 'example-step-1', title: 'Example checklist item', status: 'in_progress' }]; world.questions = [questionRecord()]; } }, async ({ page, shot, ui: u }) => {
+    await page.getByRole('button', { name: /Needs you/ }).click();
     await u.card().waitFor();
+    assert.equal(await page.locator('.mobile-needs-sheet[open]').count(), 1, 'native modal sheet is open');
+    await page.getByRole('button', { name: 'Close Needs you' }).click();
+    assert.equal(await page.locator('.mobile-needs-sheet[open]').count(), 0, 'sheet closes from its labeled control');
+    const mobileComposer = page.locator('.composer').first();
+    assert.equal(await u.input.evaluate((input) => getComputedStyle(input).fontSize), '16px', 'mobile input avoids automatic zoom');
+    const plus = page.getByRole('button', { name: 'More composer actions' });
+    const plusBox = await u.boxOf(plus);
+    assert.ok(plusBox.width >= 40 && plusBox.height >= 40, `plus actions control is touch-sized: ${JSON.stringify(plusBox)}`);
+    await plus.click();
+    await page.getByRole('button', { name: 'Add workspace file context' }).waitFor();
+    await page.getByRole('button', { name: 'More composer actions' }).click();
+    const composerBox = await u.boxOf(mobileComposer);
+    assert.ok(composerBox.height < 130, `idle composer core remains compact: ${JSON.stringify(composerBox)}`);
+    await page.getByRole('button', { name: /Needs you/ }).click();
+    await u.card().waitFor();
+    const questionBox = await u.boxOf(u.card());
+    assert.ok(questionBox.left >= -0.5 && questionBox.right <= 390.5, `Needs you question is inside the viewport: ${JSON.stringify(questionBox)}`);
+    await page.getByRole('button', { name: 'Close Needs you' }).click();
     assert.equal(await noOverflow(page), true, 'no horizontal page overflow');
-    for (const locator of [u.card(), u.activity, u.input]) {
+    for (const locator of [u.activity, u.input]) {
       const box = await u.boxOf(locator);
       assert.ok(box.left >= -0.5 && box.right <= 390.5, `inside the 390px viewport: ${JSON.stringify(box)}`);
     }
