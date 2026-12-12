@@ -13,6 +13,8 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
   const boot = useMingle((s) => s.boot);
   const project = useProject();
   const session = useActiveSession();
+  const teamInfo = useMingle((s) => project ? s.teamSessionsByProject[project.id] : undefined);
+  const selectedSessionId = useMingle((s) => project ? s.sessionByProject[project.id] : undefined);
   const view = useMingle((s) => s.view);
   const connection = useMingle((s) => s.connection);
   const creatingSession = useMingle((s) => s.creatingSession);
@@ -22,15 +24,12 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
   const pushedMobileEntry = useRef(false);
   const now = useNow();
   useEffect(() => {
-    if (screen === 'conversation' && view === 'workspace' && window.matchMedia('(max-width: 640px)').matches && !pushedMobileEntry.current && window.history.state?.mingleMobileScreen !== 'conversation') {
+    if (screen !== 'conversation' || view !== 'workspace' || !window.matchMedia('(max-width: 640px)').matches) return;
+    if (window.history.state?.mingleMobileScreen !== 'conversation') {
       window.history.pushState({ ...(window.history.state ?? {}), mingleMobileScreen: 'conversation' }, '');
-      pushedMobileEntry.current = true;
     }
-    if (screen === 'home' && window.history.state?.mingleMobileScreen === 'conversation') pushedMobileEntry.current = true;
+    pushedMobileEntry.current = true;
   }, [screen, view]);
-  useEffect(() => {
-    if (view !== 'workspace' && screen === 'conversation') onScreenChange('home');
-  }, [view, screen, onScreenChange]);
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       if (pushedMobileEntry.current) {
@@ -64,15 +63,14 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
     return latest;
   }, [boot?.messages]);
   const normalizedQuery = query.trim().toLocaleLowerCase();
+  const sharedSession = teamInfo && !teamInfo.hostIsThisDevice ? teamInfo.teamSession : null;
+  const visibleSharedSession = sharedSession && (!normalizedQuery || sharedSession.title.toLocaleLowerCase().includes(normalizedQuery)) ? sharedSession : null;
+  const activeSharedSession = sharedSession?.sessionId === selectedSessionId ? sharedSession : null;
   const filtered = sessions.filter((item) => !normalizedQuery || `${item.name} ${item.model} ${PROVIDER_NAME[item.provider]}`.toLocaleLowerCase().includes(normalizedQuery));
   const pinned = filtered.filter((item) => item.pinned).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const attention = filtered.filter((item) => !item.pinned && (item.status === 'waiting' || item.status === 'error')).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const running = filtered.filter((item) => !item.pinned && item.status === 'running').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const recent = filtered.filter((item) => !item.pinned && item.status !== 'running' && item.status !== 'waiting' && item.status !== 'error').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const select = (item: Session) => {
-    useMingle.getState().selectSession(item.id);
-    onScreenChange('conversation');
-  };
   const navigate = (target: 'sessions' | 'activity' | 'tasks') => {
     const store = useMingle.getState();
     if (target === 'sessions') {
@@ -107,12 +105,21 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
       <label className="mobile-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a session" aria-label="Find a session" />{query ? <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X size={15} /></button> : null}</label>
       <div className="mobile-session-scroll">
         {!project ? <div className="mobile-empty"><FolderOpen size={22} /><strong>Choose a project to begin</strong><span>Your sessions will appear here.</span><button type="button" onClick={() => useMingle.getState().openDialog({ kind: 'project' })}>Open project</button></div> : null}
-        {project && !sessions.length ? <div className="mobile-empty"><TerminalSquare size={22} /><strong>Start a session</strong><span>Ask an agent to work in this project.</span><button type="button" disabled={connection !== 'online' || creatingSession} onClick={() => void useMingle.getState().createSession()}>New session</button></div> : null}
-        {project && sessions.length > 0 && !filtered.length ? <div className="mobile-no-results">No sessions match “{query}”.</div> : null}
+        {project && !sessions.length && !sharedSession ? <div className="mobile-empty"><TerminalSquare size={22} /><strong>Start a session</strong><span>Ask an agent to work in this project.</span><button type="button" disabled={connection !== 'online' || creatingSession} onClick={() => void useMingle.getState().createSession()}>New session</button></div> : null}
+        {project && (sessions.length > 0 || sharedSession) && !filtered.length && !visibleSharedSession ? <div className="mobile-no-results">No sessions match “{query}”.</div> : null}
+        {project && visibleSharedSession ? <section className="mobile-session-group">
+          <h2>Shared project conversation</h2>
+          <div className={cx('mobile-session-row', activeSharedSession && 'is-current')}>
+            <button type="button" className="mobile-session" onClick={() => useMingle.getState().openTeamSession(project.id, visibleSharedSession.sessionId)}>
+              <span className="mobile-session__mark"><Users size={16} /></span>
+              <span className="mobile-session__body"><strong>{visibleSharedSession.title}</strong></span>
+            </button>
+          </div>
+        </section> : null}
         {([['Pinned', pinned], ['Needs attention', attention], ['Running', running], ['Recent', recent]] as [string, Session[]][]).map(([title, items]) => items.length ? <section className="mobile-session-group" key={title}>
           <h2>{title}<span>{items.length}</span></h2>
           {items.map((item) => <div className={cx('mobile-session-row', item.id === session?.id && 'is-current')} key={item.id}>
-            <button type="button" className="mobile-session" onClick={() => select(item)}>
+            <button type="button" className="mobile-session" onClick={() => useMingle.getState().selectSession(item.id)}>
               <span className="mobile-session__mark"><ProviderMark provider={item.provider} size={16} /></span>
               <span className="mobile-session__body"><strong>{item.name}</strong><span><span>{item.branch || PROVIDER_NAME[item.provider]}</span><span>·</span><span>{relativeTime(item.updatedAt, now)}</span></span>{latestMessages.get(item.id)?.content.trim() ? <small>{latestMessages.get(item.id)!.content.trim().replace(/\s+/g, ' ').slice(0, 100)}</small> : null}</span>
               <span className="mobile-session__state">{item.pinned ? <Pin size={13} aria-label="Pinned" /> : null}<StatusDot status={item.status} label={false} /><small>{item.status === 'idle' ? '' : item.status}</small></span>
@@ -125,11 +132,11 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
 
     {screen === 'conversation' && view === 'workspace' ? <header className="mobile-conversation-header">
       <button type="button" className="mobile-back" onClick={() => pushedMobileEntry.current ? window.history.back() : onScreenChange('home')} aria-label="Back to sessions"><ArrowLeft size={19} /><span>Sessions</span></button>
-      <div className="mobile-conversation-title"><strong>{session?.name ?? 'Workspace'}</strong>{session ? <span><StatusDot status={session.status} label={false} />{session.status}</span> : null}</div>
+      <div className="mobile-conversation-title"><strong>{session?.name ?? activeSharedSession?.title ?? 'Workspace'}</strong>{session ? <span><StatusDot status={session.status} label={false} />{session.status}</span> : null}</div>
       <button className="mobile-icon-button" type="button" aria-label="Session actions" onClick={() => useMingle.getState().openDialog({ kind: 'palette' })}><MoreHorizontal size={19} /></button>
     </header> : null}
 
-    <nav className="mobile-bottom-nav" aria-label="Workspace navigation" hidden={screen === 'conversation'}>
+    <nav className="mobile-bottom-nav" aria-label="Workspace navigation" hidden={screen === 'conversation' && view === 'workspace'}>
       <button type="button" className={cx(view === 'workspace' && 'is-active')} aria-current={view === 'workspace' ? 'page' : undefined} onClick={() => navigate('sessions')}><TerminalSquare size={19} /><span>Sessions</span></button>
       <button type="button" className={cx(view === 'activity' && 'is-active')} aria-current={view === 'activity' ? 'page' : undefined} onClick={() => navigate('activity')}><Activity size={19} /><span>Activity</span></button>
       <button type="button" className={cx(view === 'tasks' && 'is-active')} aria-current={view === 'tasks' ? 'page' : undefined} onClick={() => navigate('tasks')}><SquareKanban size={19} /><span>Tasks</span></button>

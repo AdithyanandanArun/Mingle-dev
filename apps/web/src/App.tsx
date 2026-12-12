@@ -119,9 +119,8 @@ export function App() {
   const [onboardingReplayRequested, setOnboardingReplayRequested] = useState(false);
   const [onboardingCompletedThisLaunch, setOnboardingCompletedThisLaunch] = useState(false);
   const [mobileScreen, setMobileScreen] = useState<'home' | 'conversation'>('home');
-  const mobileIntent = useRef(false);
   const standaloneRestoreAttempted = useRef(false);
-  const priorMobileView = useRef(view);
+  const mobileToolOpen = useMingle((s) => s.contextOpen || s.terminalOpen);
   const invitationSequence = useRef(0);
   const onboardingReturnFocus = useRef<HTMLElement | null>(null);
   const browserPopoutId = new URLSearchParams(window.location.search).get('browserPopout');
@@ -132,11 +131,8 @@ export function App() {
 
   useEffect(() => { useMingle.getState().init(); }, []);
   useEffect(() => {
-    if (explicitSessionOpenVersion > 0 && view === 'workspace') {
-      mobileIntent.current = true;
-      setMobileScreen('conversation');
-    }
-  }, [explicitSessionOpenVersion, view]);
+    if (explicitSessionOpenVersion > 0) setMobileScreen('conversation');
+  }, [explicitSessionOpenVersion]);
   useEffect(() => {
     const open = () => useMingle.getState().openSettings({ section: 'providers' });
     window.addEventListener('mingle:open-provider-settings', open);
@@ -222,16 +218,8 @@ export function App() {
     const standalone = window.matchMedia('(display-mode: standalone)').matches
       || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     const selectedId = activeProjectId ? useMingle.getState().sessionByProject[activeProjectId] : undefined;
-    if (standalone && !mobileIntent.current && selectedId && boot.sessions.some((session) => session.id === selectedId)) setMobileScreen('conversation');
+    if (standalone && selectedId && boot.sessions.some((session) => session.id === selectedId)) setMobileScreen('conversation');
   }, [boot, activeProjectId]);
-  useEffect(() => {
-    if (priorMobileView.current !== 'workspace' && view === 'workspace') {
-      const selectedId = activeProjectId ? useMingle.getState().sessionByProject[activeProjectId] : undefined;
-      if (!mobileIntent.current && selectedId && boot?.sessions.some((session) => session.id === selectedId)) setMobileScreen('conversation');
-      mobileIntent.current = false;
-    }
-    priorMobileView.current = view;
-  }, [view, activeProjectId, boot]);
   useEffect(() => {
     if (view === 'settings') document.getElementById('settings-title')?.focus({ preventScroll: true });
     else if (previousView.current === 'settings') {
@@ -305,10 +293,10 @@ export function App() {
 
   return (
     <TeamStructureProvider projectId={activeProjectId}>
-    <div className={cx('app', `view-${view}`, mobileScreen === 'conversation' && view === 'workspace' && 'mobile-screen-conversation', mobileScreen === 'home' && view === 'workspace' && 'mobile-screen-home')}>
+    <div className={cx('app', `view-${view}`, view === 'workspace' && (mobileScreen === 'conversation' || mobileToolOpen ? 'mobile-screen-conversation' : 'mobile-screen-home'))}>
       <div className="onboarding-background" inert={onboardingVisible} aria-hidden={onboardingVisible || undefined}>
       <a className="skip" href="#main">Skip to content</a>
-      <MobileShell screen={mobileScreen} onScreenChange={(screen) => { mobileIntent.current = screen === 'home'; setMobileScreen(screen); }} />
+      <MobileShell screen={mobileScreen} onScreenChange={setMobileScreen} />
       <Sidebar />
       <button type="button" className={cx('sidebar-scrim', sidebarOpen && 'is-open')} aria-label="Close sidebar" aria-hidden={!sidebarOpen} inert={!sidebarOpen} tabIndex={-1} onClick={() => useMingle.getState().setSidebarOpen(false)} />
       <main className="main" id="main" tabIndex={-1}>
