@@ -359,6 +359,12 @@ function SingleSessionPane() {
         </button>
       ) : null}
       </div>
+      {pending.length ? <button type="button" className="mobile-needs-you" onClick={() => {
+        const target = scroller.current?.querySelector<HTMLElement>('[data-approval-id]');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }} aria-label={`${pending.length} approval${pending.length === 1 ? '' : 's'} need your attention`}>
+        <span>Needs you</span><strong>{pending.length} approval{pending.length === 1 ? '' : 's'}</strong><span>Review action</span>
+      </button> : null}
       <Composer key={session.id} session={session} progressState={statusBarState}
         helperCount={subagents.filter((item) => item.status === 'running').length + delegatedSubagents.filter((item) => item.status === 'running').length} />
       </>}

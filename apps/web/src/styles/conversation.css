@@ -299,6 +299,7 @@
 .composer__catalog-note { margin: 6px 8px 0; color: var(--fg-2); font-size: max(11px, calc(11px * var(--font-scale))); }
 .composer__catalog-note summary { cursor: pointer; }
 .composer__catalog-note ul { margin: 5px 0 0; padding-left: 18px; }
+.mobile-needs-you { display: none; }
 .working, .approval { margin-left: 0; }
 .approval { border-color: var(--line-strong); background: var(--bg-panel); border-radius: 12px; padding: 18px; }
 
@@ -372,4 +373,81 @@
   .composer__input { font-size: max(16px, calc(14px * var(--font-scale))); }
   .composer__send .sendbtn { width: 44px; height: 44px; }
   .composer__send :is(.composer__context-button, .attachment-drafts__button) { min-width: 40px; min-height: 40px; }
+}
+
+/* Phone conversation surfaces use the full viewport and keep the draft above the
+   software keyboard. Desktop widths retain their existing reading column. */
+@media (max-width: 640px) {
+  .app.mobile-screen-conversation .chat {
+    --conversation-gutter: 14px;
+    --conversation-width: 100%;
+    min-height: 0;
+  }
+  .app.mobile-screen-conversation .chat__inner,
+  .app.mobile-screen-conversation .chat__inner--history {
+    width: 100%;
+    padding: 14px 14px 18px;
+    gap: 18px;
+  }
+  .app.mobile-screen-conversation .chat__history > .chat__scroll {
+    scrollbar-gutter: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-block: 16px;
+  }
+  .app.mobile-screen-conversation .msg__bubble { max-width: 94%; padding: 9px 11px; }
+  .app.mobile-screen-conversation .msg__content,
+  .app.mobile-screen-conversation .msg__bubble { font-size: max(14px, calc(14px * var(--font-scale))); line-height: 1.62; }
+  .app.mobile-screen-conversation .approval,
+  .app.mobile-screen-conversation .plan-card,
+  .app.mobile-screen-conversation .question-card { margin-inline: 0; padding: 12px; gap: 10px; }
+  .app.mobile-screen-conversation .approval__actions,
+  .app.mobile-screen-conversation .plan-card__actions,
+  .app.mobile-screen-conversation .question-card__actions { flex-wrap: wrap; }
+  .app.mobile-screen-conversation .approval__actions > button,
+  .app.mobile-screen-conversation .question-card__actions > button { min-height: 40px; }
+  .app.mobile-screen-conversation .composer-wrap {
+    width: 100%;
+    padding: 5px 10px calc(8px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg-app) 94%, transparent);
+    flex: none;
+  }
+  .app.mobile-screen-conversation .composer-wrap > .gitbar,
+  .app.mobile-screen-conversation .composer-wrap .gitbar { display: none; }
+  .app.mobile-screen-conversation .composer-surface { border-radius: 14px; }
+  .app.mobile-screen-conversation .composer { border-radius: 14px; }
+  .app.mobile-screen-conversation .composer__input {
+    min-height: 44px;
+    max-height: min(30dvh, 180px);
+    padding: 10px 12px 7px;
+    font-size: 16px;
+    line-height: 1.45;
+    resize: none;
+  }
+  .app.mobile-screen-conversation .composer__bar { align-items: center; min-height: 42px; padding: 2px 7px 6px; }
+  .app.mobile-screen-conversation .composer__controls { min-width: 0; gap: 2px; }
+  .app.mobile-screen-conversation .composer__model-picker,
+  .app.mobile-screen-conversation .composer__select--policy { max-width: min(39vw, 150px); min-width: 0; }
+  .app.mobile-screen-conversation .composer__select { min-height: 36px; height: 36px; padding-inline: 7px; font-size: 12px; }
+  .app.mobile-screen-conversation .composer__advanced,
+  .app.mobile-screen-conversation .composer__context-button,
+  .app.mobile-screen-conversation .composer-history__trigger { width: 38px; height: 38px; min-width: 38px; }
+  .app.mobile-screen-conversation .composer__send { gap: 2px; }
+  .app.mobile-screen-conversation .composer__send .sendbtn { width: 42px; height: 42px; }
+  .app.mobile-screen-conversation .composer__send .attachment-drafts__button { width: 38px; height: 38px; }
+  .app.mobile-screen-conversation .composer__note { padding-inline: 4px; }
+  .app.mobile-screen-conversation .jump { bottom: 8px; right: 12px; }
+  .app.mobile-screen-conversation .chat [data-message-id],
+  .app.mobile-screen-conversation .chat [data-run-id],
+  .app.mobile-screen-conversation .chat [data-approval-id] { scroll-margin-block: 18px; }
+  .app.mobile-screen-conversation .group-composer-dock { padding-bottom: env(safe-area-inset-bottom); }
+  .app.mobile-screen-conversation .recips { max-height: 76px; overflow: auto; }
+  .app.mobile-screen-conversation .composer-question-dock__toggle { min-height: 38px; }
+  .app.mobile-screen-conversation .mobile-needs-you {
+    display: flex; align-items: center; gap: 8px; width: calc(100% - 20px); min-height: 38px;
+    margin: 4px auto 0; padding: 5px 10px; border: 1px solid var(--line-soft); border-radius: 10px;
+    background: var(--bg-panel); color: var(--fg-1); text-align: left; font-size: 12px;
+  }
+  .app.mobile-screen-conversation .mobile-needs-you strong { color: var(--warn); font-weight: 600; }
+  .app.mobile-screen-conversation .mobile-needs-you span:last-child { margin-left: auto; color: var(--fg-3); }
 }

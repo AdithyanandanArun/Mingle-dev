@@ -70,6 +70,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
   const filePickerRestoreCaret = useRef<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [compactStatus, setCompactStatus] = useState<{ status: 'running' | 'completed' | 'unsupported' | 'failed'; handle?: string; message?: string } | null>(null);
   const [focused, setFocused] = useState(false);
@@ -289,7 +290,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
   };
 
   const submit = async () => {
-    if (sending) return;
+    if (sendingRef.current || sending) return;
     if (compactCandidate && attachmentDraft.isBusy()) {
       setError('Wait for the attachment upload to finish, then remove or send the attachments before compacting. They remain in your draft.');
       return;
@@ -301,6 +302,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
     }
     if (attachmentDraft.uploads.length) { setError('Retry or remove each failed attachment before sending.'); return; }
     if (compactCandidate) {
+      sendingRef.current = true;
       setSending(true);
       setError(null);
       try {
@@ -342,19 +344,21 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
+        sendingRef.current = false;
         setSending(false);
         ref.current?.focus();
       }
       return;
     }
     if (local) {
+      sendingRef.current = true;
       setSending(true);
       setError(null);
       try {
         await runLocal(local[1]!.toLowerCase());
         if (useMingle.getState().drafts[anchor.id] === draft) setDraft('');
         await useMingle.getState().refreshNow();
-      } catch (cause) { setError(errorMessage(cause)); } finally { setSending(false); }
+      } catch (cause) { setError(errorMessage(cause)); } finally { sendingRef.current = false; setSending(false); }
       return;
     }
     if (blocker || problem) return;
@@ -391,6 +395,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
     const key = `${planningMode ? 'plan' : 'normal'}\u0000${targets.length ? 'direct' : 'default'}\u0000${content}\u0000${ids.join(',')}\u0000${attachments.map((item) => item.id).join(',')}\u0000${JSON.stringify(contextRefs)}\u0000${invocation ? `${invocation.kind}:${invocation.id}:${invocation.arguments}` : ''}`;
     const clientMessageId = pendingId.current?.key === key ? pendingId.current.id : crypto.randomUUID();
     pendingId.current = { key, id: clientMessageId };
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
@@ -407,6 +412,7 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
+      sendingRef.current = false;
       setSending(false);
       ref.current?.focus();
     }

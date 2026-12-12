@@ -338,6 +338,12 @@ export function GroupConversation({ snapshot }: { snapshot: GroupSnapshot }) {
       ) : null}
       </div>
       <div className="group-composer-dock" data-floating-browser-clear>
+        {pending.length ? <button type="button" className="mobile-needs-you" onClick={() => {
+          const target = scroller.current?.querySelector<HTMLElement>('[data-approval-id]');
+          target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }} aria-label={`${pending.length} group approval${pending.length === 1 ? '' : 's'} need your attention`}>
+          <span>Needs you</span><strong>{pending.length} approval{pending.length === 1 ? '' : 's'}</strong><span>Review action</span>
+        </button> : null}
         <GroupComposer key={snapshot.group.id} snapshot={snapshot} anchor={anchor}
           pendingInput={<PendingQuestions questions={pendingQuestions} speakers={bySession} />}
           progressState={statusBarState}

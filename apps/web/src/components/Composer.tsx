@@ -88,6 +88,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const historyWrap = useRef<HTMLDivElement>(null);
   const compactController = useRef<{ controller: AbortController; targetSessionId: string; operationId: string } | null>(null);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const inferredIntent = inferComposerIntent(draft);
   const promptHistoryItems = useMemo(() => submittedPromptHistory(sessionMessages, session.id), [sessionMessages, session.id]);
   const recallPrompt = (prompt: string) => {
@@ -266,7 +267,8 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
     }
     if (attachmentDraft.isBusy()) return;
     if (attachmentDraft.uploads.length) { setError('Retry or remove each failed attachment before sending.'); return; }
-    if ((blocker && !local) || empty || sending || updating) return;
+    if ((blocker && !local) || empty || sendingRef.current || sending || updating) return;
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     let focusComposerAfter = true;
@@ -382,6 +384,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
     } catch (e) {
       setError(errorMessage(e));
     } finally {
+      sendingRef.current = false;
       setSending(false);
       if (focusComposerAfter) ref.current?.focus();
     }
