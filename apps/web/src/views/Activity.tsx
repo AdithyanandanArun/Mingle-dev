@@ -94,8 +94,9 @@ export function ActivityView() {
   const toolCalls = useMingle((s) => s.boot?.toolCalls);
   const tasks = useMingle((s) => s.boot?.tasks);
   const groupSnapshots = useMingle((s) => s.boot?.groups);
-  const approvals = useMingle((s) => s.boot?.approvals ?? []);
-  const questions = useMingle((s) => s.boot?.questions ?? []);
+  const approvals = useMingle((s) => s.boot?.approvals);
+  const questions = useMingle((s) => s.boot?.questions);
+  const delegatedSubagents = useMingle((s) => s.boot?.delegatedSubagents);
   const [allProjects, setAllProjects] = useState(false);
   const [type, setType] = useState('');
   const [sessionId, setSessionId] = useState('');
@@ -112,6 +113,10 @@ export function ActivityView() {
     return identities;
   }, [groupSnapshots, sessions]);
   const scopedSessions = useMemo(() => (sessions ?? []).filter((s) => allProjects || s.projectId === project?.id), [sessions, allProjects, project?.id]);
+  const pendingApprovals = useMemo(() => (approvals ?? []).filter((a) => a.status === 'pending' && (allProjects || scopedSessions.some((s) => s.id === a.sessionId))), [approvals, allProjects, scopedSessions]);
+  const pendingQuestions = useMemo(() => (questions ?? []).filter((q) => q.status === 'pending' && (allProjects || scopedSessions.some((s) => s.id === q.sessionId))), [questions, allProjects, scopedSessions]);
+  const runningSessions = useMemo(() => scopedSessions.filter((s) => s.status === 'running' || s.status === 'waiting'), [scopedSessions]);
+  const activeHelpers = useMemo(() => (delegatedSubagents ?? []).filter((h) => scopedSessions.some((s) => s.id === h.parentSessionId) && h.status === 'running'), [delegatedSubagents, scopedSessions]);
   const taskById = useMemo(() => new Map((tasks ?? []).map((t) => [t.id, t])), [tasks]);
   // Bootstrap tool records are bounded across all sessions, so they are only listed for one session at a time.
   const toolSessionId = sessionId || (scopedSessions.length === 1 ? scopedSessions[0]!.id : '');
@@ -195,12 +200,18 @@ export function ActivityView() {
         <SelectMenu id="ev-session" label="Session" value={sessionId} onChange={setSessionId} options={[{ value: '', label: 'All sessions' }, ...scopedSessions.map((s) => ({ value: s.id, label: s.name }))]} />
         <label className="check check--inline"><input type="checkbox" checked={allProjects} onChange={(e) => setAllProjects(e.target.checked)} /> All projects</label>
       </div>
-      <section className="activity-priority" aria-label="Needs your attention">
-        <h2>Needs your attention</h2>
-        {approvals.filter((a) => a.status === 'pending' && (allProjects || scopedSessions.some((s) => s.id === a.sessionId))).map((a) => <button key={`approval:${a.id}`} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(a.sessionId)}><strong>Approval · {a.tool}</strong><span>{a.description || 'Review a pending tool approval'}</span><small>{sessionName.get(a.sessionId) ?? 'Session'}</small></button>)}
-        {questions.filter((q) => q.status === 'pending' && (allProjects || scopedSessions.some((s) => s.id === q.sessionId))).map((q) => <button key={`question:${q.id}`} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(q.sessionId)}><strong>Question · {q.tool}</strong><span>{q.questions[0]?.question ?? q.reason ?? 'Your answer is needed'}</span><small>{sessionName.get(q.sessionId) ?? 'Session'}</small></button>)}
-        {!approvals.some((a) => a.status === 'pending' && scopedSessions.some((s) => s.id === a.sessionId)) && !questions.some((q) => q.status === 'pending' && scopedSessions.some((s) => s.id === q.sessionId)) ? <p className="muted small">No pending approvals or questions.</p> : null}
-      </section>
+      <div className="activity__scroll">
+        <section className="activity-priority" aria-label="Needs your attention">
+          <h2>Needs your attention</h2>
+          {pendingApprovals.map((a) => <button key={`approval:${a.id}`} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(a.sessionId)}><strong>Approval · {a.tool}</strong><span>{a.description || 'Review a pending tool approval'}</span><small>{sessionName.get(a.sessionId) ?? 'Session'}</small></button>)}
+          {pendingQuestions.map((q) => <button key={`question:${q.id}`} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(q.sessionId)}><strong>Question · {q.tool}</strong><span>{q.questions[0]?.question ?? q.reason ?? 'Your answer is needed'}</span><small>{sessionName.get(q.sessionId) ?? 'Session'}</small></button>)}
+          {!pendingApprovals.length && !pendingQuestions.length ? <p className="muted small">No pending approvals or questions.</p> : null}
+        </section>
+        {runningSessions.length || activeHelpers.length ? <section className="activity-live" aria-label="Running sessions and helpers">
+          <h2>In progress</h2>
+          {runningSessions.map((s) => <button key={s.id} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(s.id)}><strong>{s.status === 'waiting' ? 'Waiting' : 'Running'} · {s.name}</strong><span>{PROVIDER_NAME[s.provider]} · {s.model}</span><small>{s.status === 'waiting' ? 'Waiting for input' : 'Session is active'}</small></button>)}
+          {activeHelpers.map((h) => <button key={h.id} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(h.parentSessionId)}><strong>Helper · {h.name}</strong><span>{h.task}</span><small>{sessionName.get(h.parentSessionId) ?? 'Parent session'}</small></button>)}
+        </section> : null}
       {project && !allProjects ? <RepoContext projectId={project.id} /> : null}
       <p className="activity__note muted small">
         {toolSessionId ? `Tool calls for ${sessionName.get(toolSessionId) ?? 'this session'} come from the recent records loaded with the workspace, which are bounded.` : 'Tool calls are listed when a single session is selected, because the loaded tool records are bounded.'}
@@ -209,7 +220,6 @@ export function ActivityView() {
         {filtered.length > 0 ? `Showing ${filtered.length}${filtered.length === 500 ? '+' : ''} of ${entries.length} recorded activities.` : null}
         {hasFilters ? <button type="button" className="activity__clear" onClick={() => { setSearch(''); setType(''); setSessionId(''); }}>Clear filters</button> : null}
       </p>
-      <div className="activity__scroll">
         {groups.length === 0 ? (
           <EmptyState icon={<ActivityIcon size={20} />} title={entries.length === 0 ? 'No events yet' : 'No events match these filters'}>
             {entries.length === 0 ? 'Project, session, task, run and approval events will appear here as they happen.' : 'Clear a filter to see more.'}
