@@ -176,6 +176,8 @@
   .settings-page__save { max-width: 42%; font-size: 11px; }
   .settings-page__tabs { display:none; }
   .settings-mobile-index { display:block; }
+  .settings-page__inner[data-mobile-detail="true"] .settings-mobile-index { display:none; }
+  .settings-page__inner[data-mobile-detail="false"] .settings-mobile-back { display:none; }
   .settings-mobile-index label { display:flex; align-items:center; gap:10px; min-height:46px; padding:0 12px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); color:var(--fg-2); }
   .settings-mobile-index input { width:100%; min-width:0; background:transparent; border:0; outline:0; color:var(--fg-0); font:inherit; }
   .settings-mobile-index>div { margin-top:12px; }

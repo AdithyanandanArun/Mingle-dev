@@ -53,8 +53,12 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
+  const [mobileDetail, setMobileDetail] = useState(category !== 'general');
   const settingsSearchRef = useRef<HTMLInputElement>(null);
-  const mobileDetail = category !== 'general';
+
+  useEffect(() => {
+    if (category !== 'general') setMobileDetail(true);
+  }, [category]);
 
   const refreshAntigravityAfterInstall = useCallback(async () => {
     await useMingle.getState().refreshNow();
@@ -124,7 +128,7 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
   const status = category === 'remote' ? 'Tailscale' : category === 'account' ? 'Mingle account' : category === 'usage' ? 'Provider account limits' : busy === 'providers' ? 'Checking providers…' : busy ? 'Saving…' : error ? 'Could not complete change' : category === 'providers' ? 'Provider settings' : saved ? 'All changes saved' : category === 'project' ? 'Project details' : 'Changes save automatically';
 
   return <div className="settings-page" aria-labelledby="settings-title">
-    <div className="settings-page__inner">
+    <div className="settings-page__inner" data-mobile-detail={mobileDetail}>
       <header className="settings-page__head"><div><h1 id="settings-title" tabIndex={-1}>Settings</h1><p>Account, projects, models and appearance.</p></div><span className="settings-page__save" role="status">{status}</span></header>
       <nav className="settings-page__tabs" aria-label="Settings sections" onKeyDown={(event) => {
         if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -139,13 +143,13 @@ export function SettingsPage({ onReplayOnboarding, appUpdate }: { onReplayOnboar
         const section = target.dataset.section as SettingsSection | undefined;
         if (section) setCategory(section);
       }}>
-        {CATEGORIES.filter((item) => item.id !== 'project' || project).map((item) => <button type="button" key={item.id} data-section={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => setCategory(item.id)}>{item.name}</button>)}
+        {CATEGORIES.filter((item) => item.id !== 'project' || project).map((item) => <button type="button" key={item.id} data-section={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => { setCategory(item.id); setMobileDetail(true); }}>{item.name}</button>)}
       </nav>
       <div className="settings-mobile-index">
         <label><Search size={16} aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={categoryQuery} onChange={(event) => setCategoryQuery(event.target.value)} placeholder="Search settings" aria-label="Search settings categories" /></label>
-        <div>{CATEGORIES.filter((item) => (item.id !== 'project' || project) && item.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())).map((item) => <button type="button" key={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => { setCategory(item.id); setCategoryQuery(''); }}><span>{item.name}</span><ChevronRight size={17} /></button>)}{!CATEGORIES.some((item) => (item.id !== 'project' || project) && item.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())) ? <p className="settings-mobile-empty">No settings found.</p> : null}</div>
+        <div>{CATEGORIES.filter((item) => (item.id !== 'project' || project) && item.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())).map((item) => <button type="button" key={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => { setCategory(item.id); setCategoryQuery(''); setMobileDetail(true); }}><span>{item.name}</span><ChevronRight size={17} /></button>)}{!CATEGORIES.some((item) => (item.id !== 'project' || project) && item.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())) ? <p className="settings-mobile-empty">No settings found.</p> : null}</div>
       </div>
-      <button type="button" className="settings-mobile-back" onClick={() => { setCategory('general'); requestAnimationFrame(() => settingsSearchRef.current?.focus()); }}><ArrowLeft size={16} /> All settings</button>
+      <button type="button" className="settings-mobile-back" onClick={() => { setCategory('general'); setMobileDetail(false); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.settings-mobile-index button[aria-current]')?.focus()); }}><ArrowLeft size={16} /> All settings</button>
       <div className="settings-page__content" data-mobile-detail={mobileDetail}>
       {error ? <InlineError>{error}</InlineError> : null}
       {category === 'remote' ? <RemoteAccessSettings /> : null}
