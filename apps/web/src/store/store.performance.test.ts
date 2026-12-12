@@ -222,6 +222,9 @@ describe('long single-agent session hot paths', () => {
 
   it('refreshes on resume with an open socket and reconnects after the socket closes', async () => {
     const { useMingle: store, win, doc, socket } = await startStore();
+    bootstrap.mockResolvedValue(payload());
+    store.getState().init();
+    await vi.waitFor(() => expect(store.getState().boot).not.toBeNull());
     const activeSocket = socket()!;
     activeSocket.readyState = FakeSocket.OPEN;
     bootstrap.mockClear();
@@ -234,7 +237,7 @@ describe('long single-agent session hot paths', () => {
     activeSocket.readyState = 3;
     doc.dispatchEvent(new Event('visibilitychange'));
     await vi.waitFor(() => expect(FakeSocket.instances).toHaveLength(2));
-    expect(bootstrap).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(1));
     expect(store.getState().connection).toBe('connecting');
   });
 
