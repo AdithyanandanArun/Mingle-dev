@@ -660,6 +660,7 @@ export const useMingle = create<MingleState>((set, get) => {
       void get().refreshNow();
       window.addEventListener('online', handleOnline);
       document.addEventListener('visibilitychange', handleVisibility);
+      window.addEventListener('pageshow', handlePageShow);
     },
 
     refreshNow() {
@@ -917,8 +918,12 @@ export const useMingle = create<MingleState>((set, get) => {
 
 function handleOnline(): void { useMingle.getState().reconnect(); }
 function handleVisibility(): void {
-  if (document.visibilityState === 'visible' && useMingle.getState().connection !== 'online') useMingle.getState().reconnect();
+  if (document.visibilityState !== 'visible') return;
+  // Catch up missed events without replacing a healthy socket (important for active terminals).
+  if (socket && socket.readyState === WebSocket.OPEN) void useMingle.getState().refreshNow();
+  else useMingle.getState().reconnect();
 }
+function handlePageShow(): void { handleVisibility(); }
 
 // React refresh can preserve App's effect while replacing this store module. Boot its replacement explicitly.
 if (import.meta.hot) {
@@ -927,6 +932,7 @@ if (import.meta.hot) {
     cancelScheduledRefresh();
     window.removeEventListener('online', handleOnline);
     document.removeEventListener('visibilitychange', handleVisibility);
+    window.removeEventListener('pageshow', handlePageShow);
     if (socket) { socket.onclose = null; socket.close(); socket = null; }
   });
   useMingle.getState().init();

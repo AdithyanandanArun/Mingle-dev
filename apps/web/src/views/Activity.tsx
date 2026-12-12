@@ -12,6 +12,7 @@ import { SOURCE_LABEL, sourceLocation } from '../components/automation/TaskSourc
 import { shortSha } from '../components/git/gitUtil';
 import { AgentIdentity } from '../components/group/AgentIdentity';
 import { activityEventInScope, activityMatchesSearch } from '../lib/activityView';
+import './Activity.css';
 
 type Tone = 'ok' | 'warn' | 'err' | 'info' | 'accent' | 'neutral';
 const toneFor = (type: string): Tone => {
@@ -93,6 +94,8 @@ export function ActivityView() {
   const toolCalls = useMingle((s) => s.boot?.toolCalls);
   const tasks = useMingle((s) => s.boot?.tasks);
   const groupSnapshots = useMingle((s) => s.boot?.groups);
+  const approvals = useMingle((s) => s.boot?.approvals ?? []);
+  const questions = useMingle((s) => s.boot?.questions ?? []);
   const [allProjects, setAllProjects] = useState(false);
   const [type, setType] = useState('');
   const [sessionId, setSessionId] = useState('');
@@ -192,6 +195,12 @@ export function ActivityView() {
         <SelectMenu id="ev-session" label="Session" value={sessionId} onChange={setSessionId} options={[{ value: '', label: 'All sessions' }, ...scopedSessions.map((s) => ({ value: s.id, label: s.name }))]} />
         <label className="check check--inline"><input type="checkbox" checked={allProjects} onChange={(e) => setAllProjects(e.target.checked)} /> All projects</label>
       </div>
+      <section className="activity-priority" aria-label="Needs your attention">
+        <h2>Needs your attention</h2>
+        {approvals.filter((a) => a.status === 'pending' && (allProjects || scopedSessions.some((s) => s.id === a.sessionId))).map((a) => <button key={`approval:${a.id}`} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(a.sessionId)}><strong>Approval · {a.tool}</strong><span>{a.description || 'Review a pending tool approval'}</span><small>{sessionName.get(a.sessionId) ?? 'Session'}</small></button>)}
+        {questions.filter((q) => q.status === 'pending' && (allProjects || scopedSessions.some((s) => s.id === q.sessionId))).map((q) => <button key={`question:${q.id}`} className="activity-priority__item" onClick={() => useMingle.getState().selectSession(q.sessionId)}><strong>Question · {q.tool}</strong><span>{q.questions[0]?.question ?? q.reason ?? 'Your answer is needed'}</span><small>{sessionName.get(q.sessionId) ?? 'Session'}</small></button>)}
+        {!approvals.some((a) => a.status === 'pending' && scopedSessions.some((s) => s.id === a.sessionId)) && !questions.some((q) => q.status === 'pending' && scopedSessions.some((s) => s.id === q.sessionId)) ? <p className="muted small">No pending approvals or questions.</p> : null}
+      </section>
       {project && !allProjects ? <RepoContext projectId={project.id} /> : null}
       <p className="activity__note muted small">
         {toolSessionId ? `Tool calls for ${sessionName.get(toolSessionId) ?? 'this session'} come from the recent records loaded with the workspace, which are bounded.` : 'Tool calls are listed when a single session is selected, because the loaded tool records are bounded.'}
