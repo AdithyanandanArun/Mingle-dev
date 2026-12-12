@@ -168,6 +168,7 @@ export default function TeamStructure() {
   const [busy, setBusy] = useState(false);
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<TeamStructureMember | null>(null);
+  const [mobileGraph, setMobileGraph] = useState(false);
   const [flowNodes, setFlowNodes] = useState<TeamFlowNode[]>([]);
   const fallbackStrip = useRef<HTMLDivElement>(null);
   const flowLayoutKey = useRef('');
@@ -365,7 +366,7 @@ export default function TeamStructure() {
   };
 
   return (
-    <div className="team-structure">
+    <div className={cx('team-structure', mobileGraph && 'team-structure--mobile-graph')}>
       <header className="team-structure__header">
         <div className="team-structure__title"><span className="team-structure__glyph"><Network size={16} /></span><div><h1>Team structure</h1><p>{snapshot.members.length} contributed agent{snapshot.members.length === 1 ? '' : 's'} · updated {new Date(snapshot.observedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p></div></div>
         <div className="team-structure__toolbar">
@@ -407,6 +408,7 @@ export default function TeamStructure() {
         </div>
       </section>
 
+      <div className="team-mobile-view-toggle"><Button size="sm" variant="ghost" onClick={() => setMobileGraph((value) => !value)}><Network size={13} />{mobileGraph ? 'Show member list' : 'Show team graph'}</Button></div>
       <section className="team-mobile-list" aria-label="Team members">
         {snapshot.members.map((member) => <article className="team-mobile-member" key={member.agentId}>
           <div className="team-mobile-member__identity"><span className="team-card__avatar" aria-hidden="true">{initials(member.ownerDisplayName)}</span><div><strong>@{member.handle}</strong><span>{member.name} · {member.role === 'orchestrator' ? 'Orchestrator' : member.role === 'worker' ? 'Worker' : 'Idle'}</span></div><span className={cx('team-state', `team-state--${member.state}`)}><i aria-hidden="true" />{STATE_LABEL[member.state]}</span></div>
