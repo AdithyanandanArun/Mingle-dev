@@ -185,6 +185,31 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { document.documentElement.style.setProperty('--font-scale', String(fontSize / 14)); }, [fontSize]);
   useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const syncPhoneViewport = () => {
+      if (window.innerWidth > 640) {
+        root.style.removeProperty('--mobile-visual-height');
+        root.style.removeProperty('--mobile-visual-top');
+        return;
+      }
+      root.style.setProperty('--mobile-visual-height', `${viewport.height}px`);
+      root.style.setProperty('--mobile-visual-top', `${viewport.offsetTop}px`);
+    };
+    syncPhoneViewport();
+    viewport.addEventListener('resize', syncPhoneViewport);
+    viewport.addEventListener('scroll', syncPhoneViewport);
+    window.addEventListener('resize', syncPhoneViewport);
+    return () => {
+      viewport.removeEventListener('resize', syncPhoneViewport);
+      viewport.removeEventListener('scroll', syncPhoneViewport);
+      window.removeEventListener('resize', syncPhoneViewport);
+      root.style.removeProperty('--mobile-visual-height');
+      root.style.removeProperty('--mobile-visual-top');
+    };
+  }, []);
+  useEffect(() => {
     if (!boot || standaloneRestoreAttempted.current) return;
     standaloneRestoreAttempted.current = true;
     const standalone = window.matchMedia('(display-mode: standalone)').matches

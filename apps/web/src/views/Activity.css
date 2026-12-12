@@ -1,10 +1,14 @@
-.activity-priority { display: none; }
+.activity-priority, .activity-live { display: none; }
 @media (max-width: 640px) {
   .activity-priority, .activity-live { display: grid; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
   .activity-priority h2, .activity-live h2 { margin: 0; font-size: 13px; }
   .activity-priority > p { margin: 0; }
-  .activity-priority__item { display: grid; gap: 3px; text-align: left; padding: 10px 11px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--fg-1); background: var(--bg-2); font: inherit; }
+  .activity-priority__item { display: grid; gap: 3px; min-height: 44px; min-width: 0; text-align: left; padding: 10px 11px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--fg-1); background: var(--bg-panel); font: inherit; }
+  .activity-priority__item strong, .activity-priority__item span, .activity-priority__item small { min-width: 0; overflow-wrap: anywhere; }
   .activity-priority__item span, .activity-priority__item small { color: var(--fg-3); font-size: 12px; }
+  .activity-priority__item:focus-visible, .activity .viewbar :is(input, select, button):focus-visible { outline: 2px solid var(--blue-strong); outline-offset: 2px; }
+  .activity .viewbar select, .activity__search { min-height: 44px; }
+  .activity__clear { min-height: 44px; padding-inline: 8px; }
   .activity__scroll { padding-inline: 14px; }
   .activity .viewbar { flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
   .activity .viewbar > div:first-child { flex: 1 1 100%; }

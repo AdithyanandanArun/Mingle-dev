@@ -4,7 +4,7 @@
 .mobile-conversation-header { display: none; }
 
 @media (max-width: 640px) {
-  .app { display: flex; flex-direction: column; grid-template-columns: minmax(0, 1fr); position: relative; }
+  .app { display: flex; flex-direction: column; grid-template-columns: minmax(0, 1fr); position: fixed; inset-inline: 0; top: var(--mobile-visual-top, 0px); width: 100%; height: var(--mobile-visual-height, 100dvh); }
   .app > .onboarding-background > .main { flex: 1; }
   .mobile-home { display: none; }
   .mobile-screen-home .sidebar,
@@ -14,10 +14,10 @@
   .mobile-screen-home .mobile-home { display: flex; position: fixed; inset: 0; z-index: 45; flex-direction: column; min-height: 0; padding: max(8px, env(safe-area-inset-top)) 16px calc(78px + env(safe-area-inset-bottom)); overflow: hidden; background: var(--bg-app); }
   .mobile-home__top { display: flex; align-items: center; gap: 9px; min-height: 48px; flex: none; }
   .mobile-home__top > img { flex: none; }
-  .mobile-project { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg-panel); color: var(--fg-1); text-align: left; }
+  .mobile-project { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg-panel); color: var(--fg-1); text-align: left; }
   .mobile-project span { flex: 1; overflow: hidden; color: var(--fg-0); font-size: var(--text-sm); font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-project > svg { flex: none; color: var(--fg-2); }
-  .mobile-icon-button { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--fg-1); }
+  .mobile-icon-button { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--fg-1); }
   .mobile-icon-button:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg-0); }
   .mobile-icon-button:disabled { opacity: .4; }
   .mobile-home__project-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 1px 13px; }
@@ -30,10 +30,10 @@
   .mobile-connection.is-online i { background: var(--ok); }
   .mobile-connection.is-offline i { background: var(--err); }
   .mobile-connection.is-connecting i { background: var(--warn); }
-  .mobile-search { display: flex; align-items: center; gap: 9px; min-height: 43px; flex: none; padding: 0 11px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg-panel); color: var(--fg-3); }
+  .mobile-search { display: flex; align-items: center; gap: 9px; min-height: 44px; flex: none; padding: 0 11px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg-panel); color: var(--fg-3); }
   .mobile-search input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fg-0); font: inherit; font-size: var(--text-sm); }
   .mobile-search input::placeholder { color: var(--fg-3); }
-  .mobile-search button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-2); }
+  .mobile-search button { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--fg-2); }
   .mobile-session-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 16px; scrollbar-width: thin; }
   .mobile-session-group { padding-top: 14px; }
   .mobile-session-group h2 { display: flex; align-items: center; gap: 7px; margin: 0; padding: 0 2px 7px; color: var(--fg-2); font-size: 11px; font-weight: 600; }
@@ -56,7 +56,7 @@
   .mobile-empty > svg { color: var(--fg-2); }
   .mobile-empty strong { color: var(--fg-1); font-size: 14px; font-weight: 550; }
   .mobile-empty span, .mobile-no-results { color: var(--fg-3); font-size: 12px; }
-  .mobile-empty button { min-height: 37px; margin-top: 5px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-panel); color: var(--fg-1); }
+  .mobile-empty button { min-height: 44px; margin-top: 5px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-panel); color: var(--fg-1); }
   .mobile-no-results { padding: 35px 8px; text-align: center; }
 
   .mobile-bottom-nav { position: fixed; z-index: 80; inset: auto 0 0; display: grid; grid-template-columns: repeat(4, 1fr); min-height: calc(61px + env(safe-area-inset-bottom)); padding: 5px 8px max(5px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--bg-panel) 94%, transparent); backdrop-filter: blur(16px); }
@@ -68,7 +68,7 @@
   .mobile-screen-conversation .mobile-conversation-header { display: flex; }
   .mobile-screen-conversation .main > .header { display: none; }
   .mobile-screen-conversation .mobile-conversation-header { display: flex; align-items: center; gap: 8px; min-height: calc(52px + env(safe-area-inset-top)); flex: none; padding: max(4px, env(safe-area-inset-top)) 8px 4px; border-bottom: 1px solid var(--line-soft); background: var(--bg-app); }
-  .mobile-back { display: inline-flex; align-items: center; gap: 3px; min-width: 78px; height: 40px; padding: 0 5px; border: 0; background: transparent; color: var(--fg-1); font-size: 12px; }
+  .mobile-back { display: inline-flex; align-items: center; gap: 3px; min-width: 78px; min-height: 44px; padding: 0 5px; border: 0; background: transparent; color: var(--fg-1); font-size: 12px; }
   .mobile-conversation-title { display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; min-width: 0; }
   .mobile-conversation-title strong { overflow: hidden; color: var(--fg-0); font-size: 13px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-conversation-title > span { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-3); font-size: 10px; text-transform: capitalize; }
