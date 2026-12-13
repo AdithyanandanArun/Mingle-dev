@@ -1,0 +1,31 @@
+{
+  "provisional": true,
+  "note": "Provisional. These budgets come from two runs per mode on one mid-range Linux laptop (Intel i5-1135G7, 8 threads, 7.5 GB RAM), not a low-end machine. Re-measure every value on a representative low-end machine (for example 4 threads and 4 GB RAM, Windows or macOS as well as Linux) before treating them as regression gates. Re-measure after each Electron or backend runtime upgrade.",
+  "source": "docs/performance/desktop-baseline.md",
+  "script": "scripts/measure-desktop-footprint.mjs",
+  "headroomRule": "Each budget is the worst of the relevant measured runs multiplied by 1.2 and rounded up to the next whole unit (one decimal for idleCpuPercent).",
+  "budgets": {
+    "coldStartMs": 1902,
+    "usableWorkspaceMs": 3893,
+    "idleTotalRssMB": 1252,
+    "idleCpuPercent": 1.2,
+    "browserOpenRssDeltaMB": 104,
+    "perTabGrowthMB": 92
+  },
+  "worstMeasured": {
+    "coldStartMs": { "value": 1585, "run": "closed-2", "definition": "workspacePageMs: spawn until the workspace page target is listed over CDP" },
+    "usableWorkspaceMs": { "value": 3244, "run": "closed-2", "definition": "spawn until #main > header.header and the sidebar search button are mounted and .startup is gone" },
+    "idleTotalRssMB": { "value": 1043.2, "run": "closed-1", "definition": "sum of RSS of the whole Electron process tree after a 15 s closed-browser idle window" },
+    "idleCpuPercent": { "value": 1, "run": "closed-1", "definition": "CPU of the whole tree over the 15 s closed-browser idle window" },
+    "browserOpenRssDeltaMB": { "value": 86.1, "run": "browser-2", "definition": "tree RSS after the first about:blank embedded tab minus closed-browser idle RSS" },
+    "perTabGrowthMB": { "value": 76, "run": "browser-1", "definition": "mean RSS growth per tab for tabs 2 to 5 (five-tab RSS minus one-tab RSS, divided by 4)" }
+  },
+  "unmeasured": {},
+  "notMeasured": [
+    "packaged build (apps/server/dist does not exist; the unpackaged dev backend was measured)",
+    "low-end hardware, Windows and macOS",
+    "returning-user profile with sessions, projects and history",
+    "real websites in embedded tabs (tabs were about:blank)",
+    "long-session responsiveness beyond a 10 s main-thread lag probe"
+  ]
+}
