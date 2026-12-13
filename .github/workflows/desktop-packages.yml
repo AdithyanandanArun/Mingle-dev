@@ -31,6 +31,8 @@ jobs:
           grep -E '^-rwsr-xr-x root/root .*opt/mingle/chrome-sandbox$' release/debian-contents.txt
           dpkg-deb --extract release/*.deb release/debian-extracted
           node scripts/smoke-packaged-linux.mjs release/debian-extracted/opt/mingle
+      # smoke-packaged-linux checks the extracted runtime, then the installed app;
+      # smoke-desktop launches that installed executable as a real desktop app.
       - name: Verify installation, launcher and removal in disposable runner
         timeout-minutes: 10
         run: |
