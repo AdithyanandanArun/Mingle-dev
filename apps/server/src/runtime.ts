@@ -151,6 +151,8 @@ interface ActiveCompaction {
 export interface StartOptions {
   groupDeliveryId?: string; taskId?: string; userMessage?: { content: string; kind?: string }; skills?: ProviderSkill[];
   attachmentIds?: string[]; attachmentOwnerKind?: 'message' | 'group_message'; attachmentOwnerId?: string; queuedAttachmentOwnerId?: string;
+  /** The queued item this run replaces. Its row is deleted in the same transaction that inserts the run. */
+  consumeQueuedMessageId?: string;
   invocation?: NativeInvocation; context?: string; contextRefs?: Message['contextRefs']; deferContextResolution?: boolean; excludeProjectMemory?: boolean;
   resolveSkills?: () => Promise<ProviderSkill[]>; intent?: 'normal' | 'plan'; executionPlanId?: string;
   /** Device-owned team delivery: bypass local group context and use its encrypted Team MCP proxy. */
@@ -209,23 +211,52 @@ function queuedUserMessage(item: import('@mingle/contracts').QueuedMessage): Pic
 }
 
 export class SessionRuntime {
-  sendQueuedNow(sessionId:string,messageId:string): void { const item=this.store.listQueuedMessages(sessionId).find((m)=>m.id===messageId); if(!item) throw notFound('Queued message not found'); if(item.kind===SUBAGENT_RESULT_KIND)throw conflict('Internal subagent results are delivered automatically.'); this.store.removeQueuedMessage(sessionId,messageId); this.interrupt(sessionId); void this.waitAndStartQueued(sessionId,item); }
-  private async waitAndStartQueued(sessionId:string,item:import('@mingle/contracts').QueuedMessage): Promise<void> {
-    const run=this.active.get(sessionId); if(run) await run.promise;
+  /**
+   * Send now durably marks the queued prompt as dispatching, then interrupts the active run. The prompt keeps its queue row
+   * until the replacement run is inserted (see `consumeQueuedMessageId`), so a crash or failure in between cannot lose it.
+   */
+  sendQueuedNow(sessionId:string,messageId:string): void {
+    const item=this.store.listQueuedMessages(sessionId).find((m)=>m.id===messageId);
+    if(!item) throw notFound('Queued message not found');
+    if(item.kind===SUBAGENT_RESULT_KIND)throw conflict('Internal subagent results are delivered automatically.');
+    if(item.dispatching || !this.store.markQueuedMessageDispatching(sessionId,messageId)) throw conflict('This queued message is already being sent.');
+    this.interrupt(sessionId);
+    void this.waitAndStartQueued(sessionId,messageId).catch((error)=>this.log('error',`Could not send queued message for ${sessionId}`,error));
+  }
+  private async waitAndStartQueued(sessionId:string,messageId:string): Promise<void> {
+    const previous=this.active.get(sessionId); if(previous) await previous.promise;
     const deadline=Date.now()+15_000;
-    while(this.isActive(sessionId) && Date.now()<deadline) await new Promise((resolve)=>setTimeout(resolve,25));
-    if(this.isActive(sessionId)) { this.requeueFront(sessionId,item,'Provider cleanup did not finish within 15 seconds.'); return; }
-    if(this.store.getSession(sessionId)?.status==='waiting') { this.store.enqueueMessage({...item,createdAt:item.createdAt}); return; }
+    // A different run means another path (drainQueued prefers dispatching items) already took over this send.
+    const superseded=()=>{ const current=this.active.get(sessionId); return current!==undefined && current!==previous; };
+    while(this.dispatchingItem(sessionId,messageId) && this.isActive(sessionId) && !superseded() && this.shutdownStartedAt===null && Date.now()<deadline) await new Promise((resolve)=>setTimeout(resolve,25));
+    // Shutdown leaves the mark in place; the next startup releases it (recoverDispatchingQueuedMessages).
+    if(this.shutdownStartedAt!==null) return;
+    const item=this.dispatchingItem(sessionId,messageId);
+    if(!item || superseded()) return;
+    if(this.isActive(sessionId)) { this.releaseDispatch(sessionId,messageId,'Provider cleanup did not finish within 15 seconds.'); return; }
+    if(this.store.getSession(sessionId)?.status==='waiting') { this.releaseDispatch(sessionId,messageId); return; }
     try {
       const session=this.store.getSession(sessionId);
-      this.start(sessionId,item.content,{intent:item.intent,excludeProjectMemory:item.memory==='exclude',attachmentIds:item.attachmentIds,contextRefs:item.contextRefs,deferContextResolution:true,resolveSkills:session ? this.resolveQueuedSkills?.(session,item.skills) : undefined,queuedAttachmentOwnerId:item.id,origin:'queue',...queuedUserMessage(item)});
-    } catch(error) { this.requeueFront(sessionId,item,`Could not start queued message: ${errorMessage(error)}`); }
+      this.start(sessionId,item.content,{intent:item.intent,excludeProjectMemory:item.memory==='exclude',attachmentIds:item.attachmentIds,contextRefs:item.contextRefs,deferContextResolution:true,resolveSkills:session ? this.resolveQueuedSkills?.(session,item.skills) : undefined,queuedAttachmentOwnerId:item.id,consumeQueuedMessageId:item.id,origin:'queue',...queuedUserMessage(item)});
+    } catch(error) {
+      // Still dispatching means the failure is ours to report; otherwise the row was consumed or released by another path.
+      if(this.dispatchingItem(sessionId,messageId)) this.releaseDispatch(sessionId,messageId,`Could not start queued message: ${errorMessage(error)}`);
+    }
   }
-  private requeueFront(sessionId:string,item:import('@mingle/contracts').QueuedMessage,reason:string): void {
-    this.store.enqueueMessageFront({...item,createdAt:item.createdAt});
+  private dispatchingItem(sessionId:string,messageId:string): import('@mingle/contracts').QueuedMessage | undefined {
+    return this.store.listQueuedMessages(sessionId).find((m)=>m.id===messageId && m.dispatching);
+  }
+  /** Keeps a queued item at the front after a failed or superseded send. The reason, when given, is shown to the user. */
+  private releaseDispatch(sessionId:string,messageId:string,reason?:string): void {
+    if(!this.store.releaseQueuedMessage(sessionId,messageId) || !reason) return;
     const session=this.store.getSession(sessionId,true);
     this.store.insertMessage({sessionId,role:'system',kind:'info',content:`${reason} The message remains queued and will be retried.`});
-    this.store.recordEvent({projectId:session?.projectId??null,sessionId,type:'session.queue.start-failed',summary:'Queued message remains queued',payload:{queuedMessageId:item.id,error:truncate(redactSecrets(reason),500)}});
+    this.store.recordEvent({projectId:session?.projectId??null,sessionId,type:'session.queue.start-failed',summary:'Queued message remains queued',payload:{queuedMessageId:messageId,error:truncate(redactSecrets(reason),500)}});
+  }
+  /** Removes the queued prompt a run replaces. Callers invoke it inside the run's transaction, so a conflict rolls the run back. */
+  private consumeQueuedStart(sessionId:string,options:StartOptions): void {
+    if(!options.consumeQueuedMessageId) return;
+    if(this.store.consumeQueuedMessage(sessionId,options.consumeQueuedMessageId)!==1) throw conflict('This queued message was already started or changed.');
   }
   private shutdownStartedAt: number | null = null;
   private readonly active = new Map<string, ActiveRun>();
@@ -366,6 +397,7 @@ export class SessionRuntime {
       const groupContext = this.groups?.contextForRun(sessionId, runId);
       const proxyContent = [groupContext?.instructions, options.context, prompt].filter(Boolean).join('\n\n');
       this.store.tx(() => {
+        this.consumeQueuedStart(sessionId, options);
         const userMessage = this.store.insertMessage({ sessionId, role: 'user', content: options.userMessage?.content ?? content, kind: options.userMessage?.kind ?? null, runId, contextRefs: options.contextRefs });
         this.store.nameSessionFromFirstRequest(sessionId, userMessage.content, userMessage.kind);
         if (options.attachmentIds?.length) throw conflict('Proxy sessions do not accept host-local attachment IDs.');
@@ -403,6 +435,8 @@ export class SessionRuntime {
       promise: Promise.resolve(),
     };
     this.store.tx(() => {
+      // First in the transaction: a lost race rolls back before any other write happens.
+      this.consumeQueuedStart(sessionId, options);
       const userMessage = this.store.insertMessage({ sessionId, role: 'user', content: options.userMessage?.content ?? content, kind: options.userMessage?.kind ?? null, runId: run.id, contextRefs: options.contextRefs });
       this.store.nameSessionFromFirstRequest(sessionId, userMessage.content, userMessage.kind);
       run.attachmentOwnerId ??= userMessage.id;
@@ -1699,17 +1733,19 @@ export class SessionRuntime {
     if (this.isActive(sessionId) || this.groups?.forSession(sessionId)) return false;
     const session = this.store.getSession(sessionId);
     if (!session || session.status === 'waiting' || session.status === 'running') return false;
-    const next = this.workflowHooks
-      ? this.store.listQueuedMessages(sessionId).find((item) => this.workflowHooks!.allowQueuedStart(sessionId, item))
-      : this.store.listQueuedMessages(sessionId)[0];
-    const queued = next ? this.store.dequeueMessage(sessionId, next.id) : undefined;
+    const queue = this.store.listQueuedMessages(sessionId);
+    const startable = (item: import('@mingle/contracts').QueuedMessage) => !this.workflowHooks || this.workflowHooks.allowQueuedStart(sessionId, item);
+    // A send-now item is the request the user made next; otherwise the oldest startable item goes first.
+    const queued = queue.find((item) => item.dispatching && startable(item)) ?? queue.find(startable);
     if (!queued) return false;
     try {
-      this.start(sessionId, queued.content, { intent: queued.intent, excludeProjectMemory: queued.memory === 'exclude', attachmentIds: queued.attachmentIds, contextRefs: queued.contextRefs, deferContextResolution: true, resolveSkills: this.resolveQueuedSkills?.(session, queued.skills), queuedAttachmentOwnerId: queued.id, origin: 'queue', ...queuedUserMessage(queued) });
+      this.start(sessionId, queued.content, { intent: queued.intent, excludeProjectMemory: queued.memory === 'exclude', attachmentIds: queued.attachmentIds, contextRefs: queued.contextRefs, deferContextResolution: true, resolveSkills: this.resolveQueuedSkills?.(session, queued.skills), queuedAttachmentOwnerId: queued.id, consumeQueuedMessageId: queued.id, origin: 'queue', ...queuedUserMessage(queued) });
       return true;
     } catch (error) {
+      // The row is still queued unless the run consumed it, so a lost race (conflict) needs no report.
+      if (!this.store.listQueuedMessages(sessionId).some((item) => item.id === queued.id)) return false;
       this.log('error', `Could not drain queued message for ${sessionId}`, error);
-      this.requeueFront(sessionId, queued, `Could not start queued message: ${errorMessage(error)}`);
+      this.releaseDispatch(sessionId, queued.id, `Could not start queued message: ${errorMessage(error)}`);
       return false;
     }
   }

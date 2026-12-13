@@ -465,6 +465,8 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
       estimated INTEGER NOT NULL CHECK(estimated IN (0,1)), source TEXT NOT NULL, updated_at TEXT NOT NULL
     );`,
     (db) => addColumn(db, 'sessions', 'auto_compaction_percent', "ALTER TABLE sessions ADD COLUMN auto_compaction_percent INTEGER CHECK (auto_compaction_percent IS NULL OR (typeof(auto_compaction_percent) = 'integer' AND auto_compaction_percent BETWEEN 1 AND 100))"),
+    // Send now marks a queued prompt as dispatching before interrupting; the replacement run consumes the row atomically.
+    (db) => addColumn(db, 'queued_messages', 'dispatch_requested_at', 'ALTER TABLE queued_messages ADD COLUMN dispatch_requested_at TEXT;'),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

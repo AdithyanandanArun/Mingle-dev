@@ -657,12 +657,35 @@ export class Store {
   }
 
   // messages
-  listQueuedMessages(sessionId: string): QueuedMessage[] { return this.all('SELECT * FROM queued_messages WHERE session_id=? ORDER BY created_at,id', sessionId).map((r) => ({ id:r.id as string, sessionId:r.session_id as string, content:r.content as string, intent:r.intent as QueuedMessage['intent'], ...(r.memory_mode === 'exclude' ? { memory:'exclude' as const } : {}), skills:JSON.parse(r.skills_json as string) as string[], attachmentIds:JSON.parse(r.attachment_ids_json as string) as string[], contextRefs:JSON.parse(r.context_refs_json as string) as QueuedMessage['contextRefs'], createdAt:r.created_at as string, ...(r.kind === 'subagent-result' ? { kind:'subagent-result' as const, subagentId:(r.subagent_id as string | null) ?? undefined } : {}) })); }
+  listQueuedMessages(sessionId: string): QueuedMessage[] { return this.all('SELECT * FROM queued_messages WHERE session_id=? ORDER BY created_at,id', sessionId).map((r) => ({ id:r.id as string, sessionId:r.session_id as string, content:r.content as string, intent:r.intent as QueuedMessage['intent'], ...(r.memory_mode === 'exclude' ? { memory:'exclude' as const } : {}), skills:JSON.parse(r.skills_json as string) as string[], attachmentIds:JSON.parse(r.attachment_ids_json as string) as string[], contextRefs:JSON.parse(r.context_refs_json as string) as QueuedMessage['contextRefs'], createdAt:r.created_at as string, ...(r.kind === 'subagent-result' ? { kind:'subagent-result' as const, subagentId:(r.subagent_id as string | null) ?? undefined } : {}), ...(r.dispatch_requested_at ? { dispatching:true as const } : {}) })); }
   enqueueMessage(input: Omit<QueuedMessage, 'createdAt'> & { createdAt?: string }): QueuedMessage { const previous=this.listQueuedMessages(input.sessionId).at(-1)?.createdAt; const candidate=input.createdAt??nowIso(); const createdAt=previous && candidate<=previous ? new Date(Date.parse(previous)+1).toISOString() : candidate; this.run('INSERT INTO queued_messages(id,session_id,content,intent,skills_json,attachment_ids_json,context_refs_json,created_at,memory_mode,kind,subagent_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',input.id,input.sessionId,input.content,input.intent,JSON.stringify(input.skills),JSON.stringify(input.attachmentIds),JSON.stringify(input.contextRefs),createdAt,input.memory==='exclude'?'exclude':'include',input.kind??null,input.subagentId??null); this.touch(input.sessionId); return this.listQueuedMessages(input.sessionId).find((m)=>m.id===input.id)!; }
   enqueueMessageFront(input: Omit<QueuedMessage, 'createdAt'> & { createdAt?: string }): QueuedMessage { const first=this.listQueuedMessages(input.sessionId)[0]?.createdAt; const candidate=input.createdAt??nowIso(); const createdAt=first && candidate>=first ? new Date(Date.parse(first)-1).toISOString() : candidate; this.run('INSERT INTO queued_messages(id,session_id,content,intent,skills_json,attachment_ids_json,context_refs_json,created_at,memory_mode,kind,subagent_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',input.id,input.sessionId,input.content,input.intent,JSON.stringify(input.skills),JSON.stringify(input.attachmentIds),JSON.stringify(input.contextRefs),createdAt,input.memory==='exclude'?'exclude':'include',input.kind??null,input.subagentId??null); this.touch(input.sessionId); return this.listQueuedMessages(input.sessionId).find((m)=>m.id===input.id)!; }
-  dequeueMessage(sessionId: string, id?: string): QueuedMessage | undefined { const message=id?this.listQueuedMessages(sessionId).find((m)=>m.id===id):this.listQueuedMessages(sessionId)[0]; if(message){this.run('DELETE FROM queued_messages WHERE id=?',message.id);this.touch(sessionId);} return message; }
-  updateQueuedMessage(sessionId:string,id:string,content:string,expectedContent?:string): QueuedMessage | undefined { const result=this.db.prepare('UPDATE queued_messages SET content=? WHERE id=? AND session_id=? AND (? IS NULL OR content=?)').run(content,id,sessionId,expectedContent ?? null,expectedContent ?? null);if(Number(result.changes)!==1)return undefined;this.touch(sessionId);return this.listQueuedMessages(sessionId).find((m)=>m.id===id); }
-  removeQueuedMessage(sessionId:string,id:string): void { this.run('DELETE FROM queued_messages WHERE id=? AND session_id=?',id,sessionId);this.touch(sessionId); }
+  updateQueuedMessage(sessionId:string,id:string,content:string,expectedContent?:string): QueuedMessage | undefined { const result=this.db.prepare('UPDATE queued_messages SET content=? WHERE id=? AND session_id=? AND dispatch_requested_at IS NULL AND (? IS NULL OR content=?)').run(content,id,sessionId,expectedContent ?? null,expectedContent ?? null);if(Number(result.changes)!==1)return undefined;this.touch(sessionId);return this.listQueuedMessages(sessionId).find((m)=>m.id===id); }
+  removeQueuedMessage(sessionId:string,id:string): void { this.run('DELETE FROM queued_messages WHERE id=? AND session_id=? AND dispatch_requested_at IS NULL',id,sessionId);this.touch(sessionId); }
+  /** Send now: durably marks an undispatched item. Returns false when it is missing or already dispatching. */
+  markQueuedMessageDispatching(sessionId:string,id:string): boolean { const changes=Number(this.db.prepare('UPDATE queued_messages SET dispatch_requested_at=? WHERE id=? AND session_id=? AND dispatch_requested_at IS NULL').run(nowIso(),id,sessionId).changes); if(changes===1)this.touch(sessionId); return changes===1; }
+  /**
+   * Deletes a queued item as the replacement run is inserted. Callers run it inside the run's transaction, so the prompt
+   * and its attachments leave the queue only together with the durable run. Returns the number of rows removed.
+   */
+  consumeQueuedMessage(sessionId:string,id:string): number { const changes=Number(this.db.prepare('DELETE FROM queued_messages WHERE id=? AND session_id=?').run(id,sessionId).changes); if(changes===1)this.touch(sessionId); return changes; }
+  /** Clears a dispatch mark and keeps the item at the front of the queue. Returns false when it is no longer queued. */
+  releaseQueuedMessage(sessionId:string,id:string): boolean {
+    const queue=this.listQueuedMessages(sessionId);
+    const item=queue.find((m)=>m.id===id); if(!item) return false;
+    const first=queue.find((m)=>m.id!==id)?.createdAt;
+    const createdAt=first && item.createdAt>=first ? new Date(Date.parse(first)-1).toISOString() : item.createdAt;
+    this.run('UPDATE queued_messages SET dispatch_requested_at=NULL, created_at=? WHERE id=? AND session_id=?',createdAt,id,sessionId);
+    this.touch(sessionId);
+    return true;
+  }
+  /** Restart recovery: a dispatch mark means its replacement run never became durable, so every such item is released. */
+  recoverDispatchingQueuedMessages(): number {
+    const rows=this.all('SELECT id, session_id FROM queued_messages WHERE dispatch_requested_at IS NOT NULL ORDER BY created_at DESC, id DESC');
+    // Newest first: each release moves its item ahead of the others, so the oldest ends up at the front.
+    for (const row of rows) this.releaseQueuedMessage(row.session_id as string, row.id as string);
+    return rows.length;
+  }
   insertMessage(input: { id?: string; sessionId: string; role: Message['role']; content: string; kind?: string | null; runId?: string; createdAt?: string; contextRefs?: Message['contextRefs'] }): Message {
     const id = input.id ?? newId('msg');
     const createdAt = input.createdAt ?? nowIso();

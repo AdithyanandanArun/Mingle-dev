@@ -693,7 +693,9 @@ export function buildRouter(s: Services) {
     return s.workflows.resume(id, await ctx.body(ResumeSessionWorkflowSchema));
   });
   const checkEditableQueueItem = (sessionId: string, messageId: string) => {
-    if (s.store.listQueuedMessages(sessionId).find((item) => item.id === messageId)?.kind === SUBAGENT_RESULT_KIND) throw conflict('Internal subagent results are delivered automatically.');
+    const item = s.store.listQueuedMessages(sessionId).find((candidate) => candidate.id === messageId);
+    if (item?.kind === SUBAGENT_RESULT_KIND) throw conflict('Internal subagent results are delivered automatically.');
+    if (item?.dispatching) throw conflict('This queued message is being sent now and can no longer be edited or deleted.');
   };
   add('GET', '/api/sessions/:id/queue', (ctx) => { const id=param(ctx,'id'); if(!s.store.getSession(id)) throw notFound('Session not found'); return s.store.listQueuedMessages(id).filter((item) => item.kind !== SUBAGENT_RESULT_KIND); });
   add('PATCH', '/api/sessions/:id/queue/:messageId', async (ctx) => { const id=param(ctx,'id'); const messageId=param(ctx,'messageId'); checkEditableQueueItem(id,messageId); const {content,expectedContent}=await ctx.body(z.object({content:z.string().trim().min(1).max(100_000),expectedContent:z.string().max(100_000).optional()}).strict()); const message=s.store.updateQueuedMessage(id,messageId,content,expectedContent); if(!message) { if(s.store.listQueuedMessages(id).some((item)=>item.id===messageId)) throw conflict('Queued message changed while it was being edited. Review the latest version and try again.'); throw notFound('Queued message not found'); } return message; });

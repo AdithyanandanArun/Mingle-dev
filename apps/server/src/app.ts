@@ -127,6 +127,9 @@ export function recoverInterruptedState(store: Store, log: Logger, recovery?: Re
     const sessionsWithActiveRuns = new Set(activeRuns.map((run) => run.sessionId));
     for (const run of activeRuns) store.enqueueSessionResume({ runId: run.id, sessionId: run.sessionId, reason: 'server-restarted', taskId: store.taskIdForRun(run.id) });
     store.recoverRuns();
+    // A send-now prompt marked before its replacement run was durable is still queued; release it to the front.
+    const releasedDispatches = store.recoverDispatchingQueuedMessages();
+    if (releasedDispatches) log('warn', `Restored ${releasedDispatches} queued message(s) whose send-now did not start before the restart`);
     store.cancelPendingUserQuestions('The server restarted while the provider was waiting for input.');
     store.interruptExecutingPlans();
     const approvals = store.pendingApprovals();

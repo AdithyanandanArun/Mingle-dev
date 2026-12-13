@@ -97,6 +97,11 @@ export interface QueuedMessage {
   kind?: 'subagent-result';
   /** Server-owned: the DelegatedSubagent whose result this internal queued item carries. */
   subagentId?: string;
+  /**
+   * Server-owned: the user asked for this item to be sent now and its replacement run is not durable yet. The item stays
+   * queued (and is never lost) until the run's insertion consumes it; edit, delete and send-now reject it while set.
+   */
+  dispatching?: true;
 }
 export interface Task { id: string; projectId: string; title: string; description: string; acceptanceCriteria: string; sessionId: string | null; dependsOn: string[]; status: TaskStatus; createdAt: string; updatedAt: string; source?: import('./project-context').TaskSource }
 export interface WorkspaceEvent { id: number; projectId: string | null; sessionId: string | null; type: string; summary: string; payload: Record<string, unknown>; createdAt: string }
