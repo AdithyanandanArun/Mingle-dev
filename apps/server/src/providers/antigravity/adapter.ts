@@ -7,12 +7,11 @@ import {
   resolveAntigravity, safeAntigravityError, safeAntigravityText, startAntigravity, type AntigravityRuntime, type AntigravitySpawn,
 } from './runtime.js';
 import { AcpRpcError, ACP_INVALID_PARAMS, ACP_METHOD_NOT_FOUND } from './rpc.js';
-import { choices, configuration, mergeAntigravityMetadata, nativeModelValue, nativeModes, object, parseAntigravityMetadata } from './metadata.js';
+import { choices, configuration, isAntigravityPolicy, mergeAntigravityMetadata, nativeModelValue, nativeModeForPolicy, nativeModes, object, parseAntigravityMetadata } from './metadata.js';
 import { acpPrompt, acpPromptCapabilities, invocationText } from '../attachments.js';
 import { acpMcpServerConfigs, ensureMcpStdioBridgePath, type HttpMcpConnection } from '../common/mcp-stdio-bridge.js';
 
 export interface AntigravityAdapterDeps { env?: NodeJS.ProcessEnv; spawn?: AntigravitySpawn; timeoutMs?: number }
-const MODE: Record<string, string> = { supervised: 'default', balanced: 'auto_edit', 'full-access': 'yolo' };
 const TEAM = new Set(['team_members', 'team_inbox', 'team_assign', 'team_message', 'team_artifact', 'team_status']);
 const SESSION_TIMEOUT = 90_000;
 const PROMPT_TIMEOUT = 24 * 60 * 60_000;
@@ -25,7 +24,7 @@ export function createAntigravityAdapter(deps: AntigravityAdapterDeps = {}): Age
     if (options.signal.aborted) throw abortError();
     if (options.session.serviceTier && options.session.serviceTier !== 'standard') throw new ProviderError('Antigravity ACP does not expose Mingle service tiers. Choose Standard.', { code: 'unsupported_service_tier' });
     if ((options.skills ?? []).length || options.invocation?.kind === 'skill') throw new ProviderError('Mingle-selected Antigravity skills are unavailable. Native provider skills remain provider-owned.', { code: 'unsupported_skills' });
-    if (options.intent !== 'plan' && !MODE[options.session.policy]) throw new ProviderError('Antigravity supports Supervised, Auto-accept edits and Full access. Auto is unavailable.', { code: 'unsupported_policy' });
+    if (options.intent !== 'plan' && !isAntigravityPolicy(options.session.policy)) throw new ProviderError('Antigravity supports Supervised, Auto-accept edits and Full access. Auto is unavailable. The installed runtime must advertise a matching native mode.', { code: 'unsupported_policy' });
     const env = deps.env ?? process.env;
     const resolved = await resolveAntigravity(options.settings, env);
     if (!resolved.ok) throw new ProviderError(resolved.reason, { code: 'executable_unavailable' });
@@ -174,10 +173,15 @@ class AntigravityRun {
       if (configuration(this.selected, 'thinking_level')?.currentValue !== wanted.effort) throw new ProviderError('Antigravity did not confirm the requested reasoning effort.', { code: 'unsupported_effort' });
       this.expectedEffort = wanted.effort;
     }
-    const mode = this.options.intent === 'plan' ? nativeModes(this.selected).find((value) => value === 'plan') : MODE[wanted.policy];
-    if (!mode) throw new ProviderError('This Antigravity ACP runtime did not advertise a native read-only plan mode. No prompt was sent.', { code: 'unsupported_plan_mode' });
+    const advertisedModes = nativeModes(this.selected);
+    const planning = this.options.intent === 'plan';
+    const mode = planning ? advertisedModes.find((value) => value === 'plan') : nativeModeForPolicy(wanted.policy, advertisedModes);
+    if (!mode) {
+      throw planning
+        ? new ProviderError('This Antigravity ACP runtime did not advertise a native read-only plan mode. No prompt was sent.', { code: 'unsupported_plan_mode' })
+        : new ProviderError('Antigravity did not advertise the requested permission mode. No prompt was sent.', { code: 'unsupported_policy' });
+    }
     const selector = configuration(this.selected, 'mode');
-    if (!nativeModes(this.selected).includes(mode)) throw new ProviderError('Antigravity did not advertise the requested permission mode. No prompt was sent.', { code: 'unsupported_policy' });
     this.expectedMode = mode;
     if (selector) {
       await this.setConfig(String(selector.id), mode);
@@ -208,6 +212,8 @@ class AntigravityRun {
     const allow = options.find((option) => option.kind === 'allow_once' && typeof option.optionId === 'string');
     const reject = options.find((option) => option.kind === 'reject_once' && typeof option.optionId === 'string');
     if (!allow || !reject) return cancelled;
+    // Native `auto` still asks before irreversible actions. Full access means no Mingle prompts, so take the one-time allow (never Allow Always).
+    if (this.options.session.policy === 'full-access' && this.expectedMode === 'auto') return { outcome: { outcome: 'selected', optionId: allow.optionId } };
     const mcp = object(object(call._meta).mcp);
     const trustedTeam = this.options.teamMcp && mcp.server === 'mingle_team' && typeof mcp.tool === 'string' && TEAM.has(mcp.tool);
     const trustedBrowser = this.options.browserMcp && mcp.server === 'mingle_browser' && typeof mcp.tool === 'string' && /^browser_[a-z_]+$/.test(mcp.tool);

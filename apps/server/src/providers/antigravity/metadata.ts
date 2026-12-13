@@ -1,7 +1,30 @@
-import type { ProviderModel } from '@mingle/contracts';
+import type { Policy, ProviderModel } from '@mingle/contracts';
 import { isRecord, redactSecrets, truncate } from '../common.js';
 import type { AntigravityMetadata } from './runtime.js';
 import { ANTIGRAVITY_POLICIES, ANTIGRAVITY_DEFAULT } from './runtime.js';
+
+export type AntigravityPolicy = 'supervised' | 'balanced' | 'full-access';
+/**
+ * Native session modes per Mingle policy, in preference order. agy 1.5.x renamed the legacy ids
+ * (`auto_edit`, `yolo`) to `accept-edits` and `auto`; older runtimes keep advertising the legacy ids.
+ */
+const NATIVE_MODES: Record<AntigravityPolicy, readonly string[]> = {
+  supervised: ['default'],
+  balanced: ['auto_edit', 'accept-edits'],
+  'full-access': ['yolo', 'auto'],
+};
+export function isAntigravityPolicy(value: unknown): value is AntigravityPolicy {
+  return ANTIGRAVITY_POLICIES.some((policy) => policy === value);
+}
+/** The native mode Mingle sets for a policy, chosen only from modes the runtime advertised. */
+export function nativeModeForPolicy(policy: Policy, advertised: readonly string[]): string | undefined {
+  if (!isAntigravityPolicy(policy)) return undefined;
+  return NATIVE_MODES[policy].find((mode) => advertised.includes(mode));
+}
+/** Mingle policies a runtime can express with its advertised native modes. */
+export function policiesForNativeModes(advertised: readonly string[]): Policy[] {
+  return ANTIGRAVITY_POLICIES.filter((policy) => nativeModeForPolicy(policy, advertised) !== undefined);
+}
 
 export const object = (value: unknown): Record<string, unknown> => isRecord(value) ? value : {};
 const text = (value: unknown, max = 150): string | null => typeof value === 'string' && value.trim() ? truncate(redactSecrets(value.trim()), max) : null;
@@ -49,9 +72,7 @@ export function parseAntigravityMetadata(version: string, response: unknown, com
   const current = nativeModelValue(response);
   const nativeEfforts = choices(thinking?.options).filter((choice) => /^[a-z][a-z0-9_-]{0,39}$/.test(choice.value));
   const modes = nativeModes(response);
-  const policyMap = { default: 'supervised', auto_edit: 'balanced', yolo: 'full-access' } as const;
-  const policies = ANTIGRAVITY_POLICIES.filter((policy) => modes.some((mode) => policyMap[mode as keyof typeof policyMap] === policy));
-  const knownPolicies = policies;
+  const knownPolicies = policiesForNativeModes(modes);
   let advertised = choices(selected?.options);
   if (!advertised.length) {
     const legacy = object(object(response).models).availableModels;
