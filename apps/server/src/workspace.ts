@@ -4,9 +4,10 @@ import path from 'node:path';
 import type { CreateProjectSchema, CreateSessionSchema, UpdateSessionSchema } from '@mingle/contracts';
 import type { Project, ProviderInfo, Session } from '@mingle/contracts';
 import type { z } from 'zod';
-import { addWorktree, repoInfo } from './git.ts';
+import { addWorktree, removeWorktreeAndBranch, repoInfo } from './git.ts';
 import type { RuntimeLike } from './app-types.ts';
 import type { Store } from './store.ts';
+import type { Logger } from './types.ts';
 import { badRequest, conflict, newId, notFound, slugify } from './util.ts';
 import { resolveRunConfig } from './session-config.ts';
 import { defaultModel } from './provider-config.ts';
@@ -14,11 +15,19 @@ import { defaultModel } from './provider-config.ts';
 type CreateProject = z.infer<typeof CreateProjectSchema>;
 type CreateSession = z.infer<typeof CreateSessionSchema>;
 
+/** A worktree and branch allocated by one session request, rolled back if that request fails. */
+interface CreatedWorktree { target: string; branch: string; baseRevision: string }
+
+const consoleLog: Logger = (level, message, detail) => {
+  const write = level === 'error' ? console.error : console.warn;
+  write(`[mingle] ${message}`, detail ?? '');
+};
+
 /** Project and session lifecycle: canonical paths, worktree isolation, archival. */
 export class WorkspaceService {
   private readonly preparing = new Map<string, number>();
   constructor(private readonly store: Store, private readonly dataDir: string, private readonly runtime: RuntimeLike,
-    private readonly getProviders: () => ProviderInfo[] | null = () => null) {}
+    private readonly getProviders: () => ProviderInfo[] | null = () => null, private readonly log: Logger = consoleLog) {}
 
   async createProject(input: CreateProject): Promise<{ project: Project; created: boolean }> {
     let requested = input.path;
@@ -117,28 +126,52 @@ export class WorkspaceService {
         ? "This folder isn't a Git repository yet, so this session works directly in the folder. Set up Git to give sessions their own isolated copies."
         : 'This Git repository has no commits yet, so this session works directly in the folder. Create an initial commit to give sessions their own isolated copies.';
     }
-    // A delegated subagent's child session shares its parent's workspace and branch.
-    if (child.parentSessionId) { /* keep child.worktreePath and child.branch */ }
-    else if (effectiveIsolated) {
-      branch = `mingle/${slugify(name)}-${id.slice(4, 12)}`;
-      const target = path.join(this.dataDir, 'worktrees', project.id, id);
-      await addWorktree(project.path, target, branch);
-      // A project that lives in a sub-directory of its repository keeps the same relative position in the worktree.
-      worktreePath = info.prefix ? path.join(await fsp.realpath(target), ...info.prefix.split('/')) : await fsp.realpath(target);
-      worktreeBaseRevision = (await repoInfo(worktreePath)).head;
-    } else if (info.isRepo && info.hasHead) {
-      branch = info.branch;
+    // Set only once this request has created a worktree and branch; the catch below removes exactly those.
+    let created: CreatedWorktree | null = null;
+    try {
+      // A delegated subagent's child session shares its parent's workspace and branch.
+      if (child.parentSessionId) { /* keep child.worktreePath and child.branch */ }
+      else if (effectiveIsolated) {
+        branch = `mingle/${slugify(name)}-${id.slice(4, 12)}`;
+        const target = path.join(this.dataDir, 'worktrees', project.id, id);
+        // An existing branch makes addWorktree throw 409 before anything is created, so nothing is rolled back for it.
+        const baseRevision = await addWorktree(project.path, target, branch);
+        created = { target, branch, baseRevision };
+        // A project that lives in a sub-directory of its repository keeps the same relative position in the worktree.
+        worktreePath = info.prefix ? path.join(await fsp.realpath(target), ...info.prefix.split('/')) : await fsp.realpath(target);
+        worktreeBaseRevision = (await repoInfo(worktreePath)).head;
+      } else if (info.isRepo && info.hasHead) {
+        branch = info.branch;
+      }
+      return this.store.tx(() => {
+        const session = this.store.insertSession({ id, projectId: project.id, name, provider, model, effort, policy, serviceTier, isolated: effectiveIsolated, worktreePath, branch, parentSessionId: child.parentSessionId,
+          nameSource: child.parentSessionId || input.name !== undefined ? 'manual' : 'automatic' });
+        if (isolationNotice) session.isolationNotice = isolationNotice;
+        this.store.db.prepare(`INSERT INTO session_worktree_bases(session_id,base_revision,created_at) VALUES(?,?,?)`)
+          .run(id, worktreeBaseRevision, new Date().toISOString());
+        this.store.recordEvent({ projectId: project.id, sessionId: id, type: 'session.created', summary: `Session created: ${session.name}`, payload: { provider: session.provider, model: session.model, isolated: session.isolated, branch } });
+        if (isolationNotice) this.store.insertMessage({ sessionId: id, role: 'system', kind: 'info', content: isolationNotice });
+        return session;
+      });
+    } catch (error) {
+      if (created) await this.discardCreatedWorktree(project.path, created);
+      throw error;
     }
-    return this.store.tx(() => {
-      const session = this.store.insertSession({ id, projectId: project.id, name, provider, model, effort, policy, serviceTier, isolated: effectiveIsolated, worktreePath, branch, parentSessionId: child.parentSessionId,
-        nameSource: child.parentSessionId || input.name !== undefined ? 'manual' : 'automatic' });
-      if (isolationNotice) session.isolationNotice = isolationNotice;
-      this.store.db.prepare(`INSERT INTO session_worktree_bases(session_id,base_revision,created_at) VALUES(?,?,?)`)
-        .run(id, worktreeBaseRevision, new Date().toISOString());
-      this.store.recordEvent({ projectId: project.id, sessionId: id, type: 'session.created', summary: `Session created: ${session.name}`, payload: { provider: session.provider, model: session.model, isolated: session.isolated, branch } });
-      if (isolationNotice) this.store.insertMessage({ sessionId: id, role: 'system', kind: 'info', content: isolationNotice });
-      return session;
-    });
+  }
+
+  /**
+   * Best-effort rollback of a worktree this request created. Failures are logged and never replace the original error,
+   * which the caller rethrows. Only the target path and branch of this request are touched.
+   */
+  private async discardCreatedWorktree(repoPath: string, created: CreatedWorktree): Promise<void> {
+    try {
+      await removeWorktreeAndBranch(repoPath, created.target, created.branch, {
+        baseRevision: created.baseRevision,
+        allowedRoot: path.join(this.dataDir, 'worktrees'),
+      });
+    } catch (cleanupError) {
+      this.log('warn', `Could not remove worktree ${created.target} or branch ${created.branch} after session creation failed; remove them manually if they remain`, cleanupError);
+    }
   }
 
   updateSession(id: string, patch: z.infer<typeof UpdateSessionSchema>): Session {
