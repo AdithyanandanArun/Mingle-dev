@@ -119,12 +119,14 @@ export function QueuedMessages({ sessionId, items: queuedItems, active = false }
       <h3>Queued messages · always sent next <span className="sr-only">({items.length} {items.length === 1 ? 'message' : 'messages'})</span></h3>
       <p className="queued-messages__note">These messages do not steer the current response. Edit or remove them before they are sent.</p>
       {items.map((item) => {
-        const isEditing = editing === item.id;
+        // A send-now item is committed to its replacement run: the server rejects edits, removal and a second send.
+        const dispatching = item.dispatching === true;
+        const isEditing = editing === item.id && !dispatching;
         const isBusy = busy === item.id;
         return (
-        <article key={item.id} data-queue-id={item.id} aria-busy={isBusy || undefined} aria-label={`Queued message ${items.indexOf(item) + 1}`} className={`queued-message${isEditing ? ' queued-message--editing' : ''}`}>
+        <article key={item.id} data-queue-id={item.id} aria-busy={isBusy || dispatching || undefined} aria-label={`Queued message ${items.indexOf(item) + 1}`} className={`queued-message${isEditing ? ' queued-message--editing' : ''}`}>
             <span className="queued-message__state" role="status">
-              Queued · sends after the current run{item.memory === 'exclude' ? ' · Project memory excluded for this turn' : ''}
+              {dispatching ? 'Sending… · interrupting the current run' : `Queued · sends after the current run${item.memory === 'exclude' ? ' · Project memory excluded for this turn' : ''}`}
             </span>
             {isEditing ? (
               <textarea ref={editor} aria-label={`Edit queued message ${items.indexOf(item) + 1}`} aria-describedby={`queue-hint-${item.id}`} value={text} maxLength={100_000} disabled={isBusy} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => {
@@ -159,12 +161,12 @@ export function QueuedMessages({ sessionId, items: queuedItems, active = false }
             ) : (
               <>
                 <Button
-                  disabled={Boolean(busy)}
+                  disabled={Boolean(busy) || dispatching}
                   title={active ? 'Interrupt the active run after cleanup, then send this queued message' : 'Send this queued message now'}
                   onClick={() => void act(item.id, () => api.sendQueuedNow(sessionId, item.id))}
-                >{active ? 'Interrupt and send' : 'Send now'}</Button>
-                <IconButton label="Edit queued message" title="Edit" disabled={Boolean(busy)} onClick={() => beginEdit(item)}>✎</IconButton>
-                <IconButton label="Remove queued message" title="Remove" disabled={Boolean(busy)} onClick={() => void act(item.id, () => api.removeQueuedMessage(sessionId, item.id))}>×</IconButton>
+                >{dispatching ? 'Sending…' : active ? 'Interrupt and send' : 'Send now'}</Button>
+                <IconButton label="Edit queued message" title="Edit" disabled={Boolean(busy) || dispatching} onClick={() => beginEdit(item)}>✎</IconButton>
+                <IconButton label="Remove queued message" title="Remove" disabled={Boolean(busy) || dispatching} onClick={() => void act(item.id, () => api.removeQueuedMessage(sessionId, item.id))}>×</IconButton>
               </>
             )}
           </article>
