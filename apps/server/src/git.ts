@@ -71,12 +71,64 @@ export async function repoInfo(cwd: string): Promise<RepoInfo> {
 
 const IDENTITY_FREE: string[] = ['commit.gpgsign=false', 'tag.gpgsign=false'];
 
-/** Creates an isolated worktree on a new branch below `worktreePath`. */
-export async function addWorktree(repoCwd: string, worktreePath: string, branch: string): Promise<void> {
+/** Creates an isolated worktree on a new branch below `worktreePath` and returns the commit the new branch starts from. */
+export async function addWorktree(repoCwd: string, worktreePath: string, branch: string): Promise<string> {
   const exists = await git(repoCwd, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { allowFailure: true });
   if (exists.code === 0) throw new HttpError(409, `Branch ${branch} already exists`);
   await fsp.mkdir(path.dirname(worktreePath), { recursive: true, mode: 0o700 });
   await git(repoCwd, ['worktree', 'add', '-b', branch, '--', worktreePath, 'HEAD'], { timeoutMs: 60_000, extraConfig: IDENTITY_FREE });
+  return (await git(repoCwd, ['rev-parse', '--verify', `refs/heads/${branch}`])).stdout.trim();
+}
+
+export interface WorktreeRemoval {
+  /** Commit the branch was created from. The branch is deleted only while it still points here. */
+  baseRevision: string;
+  /** Directories outside this root are never deleted. */
+  allowedRoot: string;
+}
+
+function isInside(root: string, target: string): boolean {
+  const rel = path.relative(root, target);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+/** Resolves symlinks for an existing path so that containment is checked against the real location. */
+async function assertInsideRoot(root: string, target: string): Promise<void> {
+  const realRoot = await fsp.realpath(root).catch(() => root);
+  const realTarget = await fsp.realpath(target).catch(() => target);
+  if (!isInside(path.resolve(root), path.resolve(target)) || !isInside(realRoot, realTarget)) {
+    throw new Error(`Refusing to remove ${target}: it is outside ${root}`);
+  }
+}
+
+/**
+ * Removes a worktree that Mingle created and then its branch. The directory is deleted only below `allowedRoot`.
+ * The branch is removed with a compare-and-delete against `baseRevision`, so a branch that gained user commits survives.
+ */
+export async function removeWorktreeAndBranch(repoCwd: string, worktreePath: string, branch: string, removal: WorktreeRemoval): Promise<void> {
+  const root = path.resolve(removal.allowedRoot);
+  const target = path.resolve(worktreePath);
+  const ref = `refs/heads/${branch}`;
+  if (!isInside(root, target)) throw new Error(`Refusing to remove ${worktreePath}: it is outside ${root}`);
+  const format = await git(repoCwd, ['check-ref-format', ref], { allowFailure: true });
+  if (format.code !== 0) throw new Error(`Refusing to delete invalid branch name ${branch}`);
+
+  const exists = async () => (await fsp.lstat(target).catch(() => null)) !== null;
+  if (await exists()) await assertInsideRoot(root, target);
+  await git(repoCwd, ['worktree', 'remove', '--force', '--', target], { allowFailure: true, timeoutMs: 60_000 });
+  if (await exists()) {
+    await assertInsideRoot(root, target);
+    await fsp.rm(target, { recursive: true, force: true });
+  }
+  await git(repoCwd, ['worktree', 'prune']);
+  const deleted = await git(repoCwd, ['update-ref', '-d', ref, removal.baseRevision], { allowFailure: true });
+  if (deleted.code !== 0) {
+    // Expected when the branch moved on (user commits): keep it. Any other failure while it still sits at the base is real.
+    const current = await git(repoCwd, ['rev-parse', '--verify', '-q', ref], { allowFailure: true });
+    if (current.code === 0 && current.stdout.trim() === removal.baseRevision) {
+      throw new GitError(`git update-ref failed while deleting ${branch}`, deleted.stderr, deleted.code);
+    }
+  }
 }
 
 /** Git command boundary used by project initialization so callers never invoke a shell. */
