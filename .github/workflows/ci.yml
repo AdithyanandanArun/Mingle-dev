@@ -32,3 +32,30 @@ jobs:
         run: pnpm --filter @mingle/web exec vitest run --maxWorkers=1
       - run: pnpm build
       - run: pnpm smoke
+
+  # Focused real-UI flows. Every script drives the real React components against explicitly
+  # labelled Example fixtures with mocked local endpoints; no provider, account or paid inference is reached.
+  browser-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: pnpm build
+      - name: Install Playwright Chromium
+        run: pnpm --filter @mingle/server exec playwright install --with-deps chromium
+      - name: Drafts and session workflow
+        run: node scripts/session-workflow-browser-acceptance.mjs
+      - name: Run review
+        run: node scripts/run-review-browser-acceptance.mjs
+      - name: Conversation navigation and bookmarks
+        run: node scripts/conversation-navigation-browser-acceptance.mjs
+      - name: Reconnect and scoped refresh
+        run: node scripts/scoped-refresh-browser-acceptance.mjs
