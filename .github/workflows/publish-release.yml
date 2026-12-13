@@ -56,6 +56,13 @@ jobs:
           test -s "docs/releases/$tag.md"
           tagged_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
           test "$(git rev-parse HEAD)" = "$tagged_sha"
+          # The tagged commit itself must have passed the main Validate workflow; package runs alone are not enough.
+          validate_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$tagged_sha&status=success" --jq .total_count)
+          if ! [[ "$validate_runs" =~ ^[0-9]+$ ]] || test "$validate_runs" -lt 1; then
+            echo "::error::The Validate workflow (ci.yml) has no successful completed run for $tagged_sha. Wait for validation of the tagged commit before publishing." >&2
+            exit 1
+          fi
+          echo "Validate workflow passed for $tagged_sha ($validate_runs successful run(s))."
           python3 - <<'PY'
           import os
           version = tuple(map(int, os.environ['VERSION'].split('.')))
