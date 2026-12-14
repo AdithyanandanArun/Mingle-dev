@@ -89,6 +89,8 @@ interface ActiveRun {
   controller: AbortController;
   closed: boolean;
   cleanupPending: boolean;
+  /** Set once Stop is durably acknowledged, before the provider necessarily exits. */
+  stopRequestedAt?: string;
   acceptingTools: boolean;
   approvals: Map<string, (allowed: boolean) => void>;
   questions: Map<string, (answers: UserInputAnswers | null) => void>;
@@ -1393,6 +1395,7 @@ export class SessionRuntime {
     if (this.teamProxy?.interrupt(sessionId)) return true;
     const run = this.active.get(sessionId);
     if (run && !run.closed) {
+      this.recordStopRequest(run);
       this.cancelRunQuestions(run, 'The provider run was interrupted.');
       run.controller.abort();
       this.denyApprovals(run, 'interrupted');
@@ -1402,6 +1405,29 @@ export class SessionRuntime {
     if (!compaction || compaction.controller.signal.aborted) return false;
     compaction.controller.abort();
     return true;
+  }
+
+  /** The durable stop acknowledgement for a live run, if the user has asked it to stop. */
+  stopRequestedAt(sessionId: string): string | null {
+    const run = this.active.get(sessionId);
+    return run && !run.closed ? run.stopRequestedAt ?? null : null;
+  }
+
+  /**
+   * Persists the first Stop for this run and broadcasts it before the provider is signalled. The event goes through the
+   * normal store listener path, so every client refreshes immediately instead of waiting for the adapter to exit.
+   */
+  private recordStopRequest(run: ActiveRun): void {
+    if (run.stopRequestedAt) return;
+    const requestedAt = this.store.requestRunStop(run.id, nowIso());
+    if (!requestedAt) return;
+    run.stopRequestedAt = requestedAt;
+    const session = this.store.getSession(run.sessionId, true);
+    this.store.recordEvent({
+      projectId: session?.projectId ?? null, sessionId: run.sessionId, type: 'session.run.stop-requested',
+      summary: `Stop requested: ${session?.name ?? 'session'}`,
+      payload: { runId: run.id, provider: run.provider, stopRequestedAt: requestedAt },
+    });
   }
 
   /** Fences new provider work, interrupts current work, and runs a metadata-only action once cleanup releases. */

@@ -769,7 +769,7 @@ export function buildRouter(s: Services) {
       s.workflows.stopActive(id);
       s.runtime.interrupt(id);
     }
-    return { ok: true };
+    return { ok: true, stopRequestedAt: s.runtime.stopRequestedAt(id) };
   });
 
   add('PATCH', '/api/plans/:id', async (ctx) => s.runtime.editPlan(param(ctx, 'id'), await ctx.body(EditSessionPlanSchema)));

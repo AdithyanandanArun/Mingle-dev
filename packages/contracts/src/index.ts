@@ -46,6 +46,8 @@ export type ToolStatus = 'running' | 'completed' | 'failed' | 'interrupted';
 export interface SessionRun {
   id: string; sessionId: string; userMessageId: string; provider: Provider; model: string;
   status: RunStatus; startedAt: string; finishedAt: string | null; durationMs: number | null;
+  /** When the user asked for this run to stop. Present once Stop is acknowledged, before the provider necessarily exits. */
+  stopRequestedAt?: string;
   toolCount: number; toolCounts: Partial<Record<ToolCategory, number>>;
   changes?: RunChangesSummary | null;
 }

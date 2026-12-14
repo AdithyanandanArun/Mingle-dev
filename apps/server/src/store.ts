@@ -8,7 +8,7 @@ import { AttachmentRepo } from './attachments/repo.ts';
 import { deriveSessionName, isAutomaticSessionPlaceholder } from './session-naming.ts';
 
 type Row = Record<string, unknown>;
-const RUN_FIELDS = 'id, session_id, user_message_id, provider, model, status, started_at, finished_at, duration_ms, changes_summary';
+const RUN_FIELDS = 'id, session_id, user_message_id, provider, model, status, started_at, finished_at, duration_ms, stop_requested_at, changes_summary';
 const VISIBLE_PROJECTS = 'SELECT id FROM projects WHERE archived_at IS NULL';
 const VISIBLE_SESSIONS = `SELECT id FROM sessions WHERE archived_at IS NULL AND project_id IN (${VISIBLE_PROJECTS})`;
 /** Which runs a bootstrap carries, shared with the per-session snapshot so both select identical rows. */
@@ -338,6 +338,7 @@ export class Store {
     return { id: row.id as string, sessionId: row.session_id as string, userMessageId: row.user_message_id as string,
       provider: row.provider as Provider, model: row.model as string, status: row.status as RunStatus,
       startedAt: row.started_at as string, finishedAt: row.finished_at as string | null, durationMs: row.duration_ms as number | null,
+      ...(row.stop_requested_at ? { stopRequestedAt: row.stop_requested_at as string } : {}),
       toolCount: counts.reduce((sum, item) => sum + Number(item.n), 0), toolCounts,
       changes: row.changes_summary ? JSON.parse(row.changes_summary as string) as RunChangesSummary : null };
   }
@@ -353,6 +354,15 @@ export class Store {
   }
   finishRun(id: string, status: Exclude<RunStatus, 'running'>, durationMs: number | null, finishedAt = nowIso()): void {
     this.run('UPDATE session_runs SET status = ?, finished_at = ?, duration_ms = ? WHERE id = ? AND status = ?', status, finishedAt, durationMs, id, 'running');
+  }
+  /**
+   * Persists the first stop acknowledgement for a live run. Later requests keep the original timestamp so the recorded
+   * latency always describes the user's first Stop. Returns null when the run is already finished.
+   */
+  requestRunStop(id: string, requestedAt = nowIso()): string | null {
+    this.run("UPDATE session_runs SET stop_requested_at = ? WHERE id = ? AND status = 'running' AND stop_requested_at IS NULL", requestedAt, id);
+    const row = this.get('SELECT stop_requested_at FROM session_runs WHERE id = ?', id);
+    return (row?.stop_requested_at as string | undefined) ?? null;
   }
   setRunChanges(id: string, changes: RunChanges): void {
     this.run('UPDATE session_runs SET changes_summary = ?, changes_diff = ?, changes_diff_truncated = ? WHERE id = ?',

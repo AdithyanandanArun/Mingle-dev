@@ -488,6 +488,8 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
        session_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, repo_path TEXT NOT NULL,
        worktree_path TEXT NOT NULL, branch TEXT NOT NULL, base_revision TEXT NOT NULL, created_at TEXT NOT NULL
      );`,
+    // Migration 43 acknowledges a stop durably before the provider settles. Nullable and additive: older runs have no request.
+    (db) => addColumn(db, 'session_runs', 'stop_requested_at', 'ALTER TABLE session_runs ADD COLUMN stop_requested_at TEXT;'),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

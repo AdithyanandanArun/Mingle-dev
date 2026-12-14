@@ -254,11 +254,11 @@ describe('provider runs', () => {
     };
     await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/messages`, { content: 'go' });
     await waitFor(async () => (await messages(t)).some((message) => message.role === 'assistant' && message.content === 'working…'));
-    expect((await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/interrupt`)).json).toEqual({ ok: true });
+    expect((await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/interrupt`)).json).toEqual({ ok: true, stopRequestedAt: expect.any(String) });
     await waitFor(async () => (await session(t)).status === 'interrupted');
     const partial = (await messages(t)).find((m) => m.role === 'assistant');
     expect(partial).toMatchObject({ content: 'working…', kind: 'partial' });
-    expect((await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/interrupt`)).json).toEqual({ ok: true }); // idempotent
+    expect((await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/interrupt`)).json).toEqual({ ok: true, stopRequestedAt: null }); // run already finished
     await waitFor(() => t.app.runtime.activeCount() === 0);
     expect((await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/messages`, { content: 'retry' })).status).toBe(202);
   });

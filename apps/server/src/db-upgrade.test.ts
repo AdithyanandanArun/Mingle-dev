@@ -28,6 +28,7 @@ describe('one-turn memory scope upgrades', () => {
         expect(upgraded.prepare('SELECT provider,version FROM provider_update_dismissals').all())
           .toEqual([{ provider: 'codex', version: 'example-version' }]);
         expect(upgraded.prepare('PRAGMA table_info(sessions)').all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'parent_session_id' })]));
+        expect(upgraded.prepare('PRAGMA table_info(session_runs)').all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'stop_requested_at' })]));
         expect(upgraded.prepare('PRAGMA table_info(conversation_groups)').all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'preferred_coordinator_member_id' })]));
       } finally { upgraded.close(); }
 
