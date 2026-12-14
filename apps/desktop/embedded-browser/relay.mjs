@@ -159,6 +159,14 @@ export function createRelay({ createView, closeView, listViews, version, userAge
       send({ method: eventName, params: eventParams, ...(pageId ? { sessionId: pageId } : {}) });
     }
   }
+  /**
+   * Tells clients that a target's renderer crashed: Inspector.targetCrashed on each of its page sessions, and
+   * Target.targetCrashed at browser level. The target stays routable, so Page.reload or Page.navigate can recover it.
+   */
+  function onViewCrashed(view, details) {
+    for (const sessionId of pageSessionsByView.get(view) ?? []) send({ method: 'Inspector.targetCrashed', params: {}, sessionId });
+    send({ method: 'Target.targetCrashed', params: { targetId: view.targetId, status: details.reason, errorCode: details.exitCode } });
+  }
   function bindView(view) {
     if (listeners.has(view)) return;
     const message = (...args) => onDebugger(view, ...args);
@@ -250,5 +258,5 @@ export function createRelay({ createView, closeView, listViews, version, userAge
     socket?.close(); socket = undefined;
     consoleBuffers.clear();
   }
-  return { attachSocket, handle, close, announce, onViewClosed: unbindView, get closed() { return closed; } };
+  return { attachSocket, handle, close, announce, onViewClosed: unbindView, onViewCrashed, get closed() { return closed; } };
 }

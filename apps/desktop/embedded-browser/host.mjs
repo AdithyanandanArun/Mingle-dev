@@ -220,7 +220,7 @@ export function createEmbeddedBrowserHost({ electron, ws, log = () => undefined,
       const info = await view.webContents.debugger.sendCommand('Target.getTargetInfo');
       const syntheticInput = createSyntheticInputTracker();
       const item = { targetId: info.targetInfo.targetId, url: () => view.webContents.getURL(), title: () => view.webContents.getTitle(), debugger: view.webContents.debugger, webContentsView: view,
-        beginSyntheticInput: syntheticInput.begin, isSyntheticInput: syntheticInput.matches };
+        beginSyntheticInput: syntheticInput.begin, isSyntheticInput: syntheticInput.matches, crashed: null };
       view.webContents.on('before-input-event', (event, input) => {
         if (input.type !== 'keyDown' || state.presentedView !== view || syntheticInput.matches('key')) return;
         if (input.key === 'Escape' && input.alt && input.shift) {
@@ -248,6 +248,14 @@ export function createEmbeddedBrowserHost({ electron, ws, log = () => undefined,
         void state.relay?.createViewFromOpen(target); return { action: 'deny' };
       });
       view.webContents.on('destroyed', () => { state.views.delete(item.targetId); state.relay?.onViewClosed(item); });
+      // A crashed renderer leaves its WebContents alive. Keep the tab registered so Page.reload or Page.navigate can
+      // restart the renderer, and tell CDP clients through the relay. A clean exit is normal teardown, not a crash.
+      view.webContents.on('render-process-gone', (_event, details) => {
+        if (details?.reason === 'clean-exit') return;
+        item.crashed = { reason: details?.reason ?? 'unknown', exitCode: details?.exitCode ?? 0 };
+        state.relay?.onViewCrashed(item, item.crashed);
+      });
+      view.webContents.on('did-finish-load', () => { item.crashed = null; });
       try {
         await view.webContents.loadURL(url);
       } catch (error) {

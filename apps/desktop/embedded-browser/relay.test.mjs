@@ -186,3 +186,26 @@ test('delegates browser cookie storage calls', async () => {
   await call(2, 'Storage.setCookies', { cookies }); assert.deepEqual(set, cookies);
   await call(3, 'Storage.clearCookies'); assert.equal(cleared, true);
 });
+
+test('crash notifications reach the crashed target sessions and the browser, and the target stays routable', async () => {
+  const f = fixture();
+  const crashed = f.makeView();
+  const healthy = f.makeView();
+  await f.call('Target.attachToTarget', { targetId: crashed.targetId }); const crashedSession = f.sent.at(-1).result.sessionId;
+  await f.call('Target.attachToTarget', { targetId: healthy.targetId }); const healthySession = f.sent.at(-1).result.sessionId;
+
+  const before = f.sent.length;
+  f.relay.onViewCrashed(crashed, { reason: 'killed', exitCode: 9 });
+  assert.deepEqual(f.sent.slice(before), [
+    { method: 'Inspector.targetCrashed', params: {}, sessionId: crashedSession },
+    { method: 'Target.targetCrashed', params: { targetId: crashed.targetId, status: 'killed', errorCode: 9 } },
+  ]);
+
+  healthy.debugger.emit('message', {}, 'Page.loadEventFired', { timestamp: 1 });
+  assert.equal(f.sent.at(-1).sessionId, healthySession);
+
+  await f.call('Page.reload', { ignoreCache: false }, crashedSession);
+  assert.equal(crashed.debugger.calls.at(-1)[0], 'Page.reload');
+  assert.equal(f.sent.at(-1).sessionId, crashedSession);
+  assert.equal(f.sent.at(-1).error, undefined);
+});

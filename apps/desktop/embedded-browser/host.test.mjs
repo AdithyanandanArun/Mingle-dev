@@ -149,6 +149,49 @@ test('target info failure after attach detaches the debugger and releases the vi
   } finally { await host.dispose(); }
 });
 
+test('renderer crash reports CDP events, leaves other tabs alone, recovers on reload and clears on load', async () => {
+  const tabs = fakeTabElectron();
+  const host = createEmbeddedBrowserHost({ electron: tabs.electron, ws: { WebSocketServer: class { close() {} } } });
+  try {
+    const state = await openSession(host, 'crash_1');
+    const socket = fakeSocket(state.relay);
+    const send = (id, method, params = {}, sessionId) => state.relay.handle(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    await send(1, 'Target.createTarget', { url: 'https://example.test/a' });
+    const crashedId = socket.sent.at(-1).result.targetId;
+    await send(2, 'Target.createTarget', { url: 'https://example.test/b' });
+    const healthyId = socket.sent.at(-1).result.targetId;
+    await send(3, 'Target.attachToTarget', { targetId: crashedId });
+    const crashedSession = socket.sent.at(-1).result.sessionId;
+    await send(4, 'Target.attachToTarget', { targetId: healthyId });
+    const healthySession = socket.sent.at(-1).result.sessionId;
+    const [crashedView, healthyView] = tabs.views;
+
+    const before = socket.sent.length;
+    crashedView.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 139 });
+    assert.deepEqual(socket.sent.slice(before), [
+      { method: 'Inspector.targetCrashed', params: {}, sessionId: crashedSession },
+      { method: 'Target.targetCrashed', params: { targetId: crashedId, status: 'crashed', errorCode: 139 } },
+    ]);
+    assert.deepEqual(state.views.get(crashedId).crashed, { reason: 'crashed', exitCode: 139 });
+    assert.equal(state.views.get(healthyId).crashed, null);
+
+    healthyView.webContents.debugger.emit('message', {}, 'Page.loadEventFired', { timestamp: 2 });
+    assert.equal(socket.sent.at(-1).sessionId, healthySession, 'the healthy tab keeps routing to its own session');
+
+    await send(5, 'Page.reload', { ignoreCache: false }, crashedSession);
+    assert.equal(crashedView.webContents.debugger.calls.at(-1)[0], 'Page.reload', 'recovery command is forwarded, not refused');
+    assert.equal(socket.sent.at(-1).id, 5);
+    assert.equal(socket.sent.at(-1).error, undefined);
+
+    crashedView.webContents.emit('did-finish-load');
+    assert.equal(state.views.get(crashedId).crashed, null);
+
+    await send(6, 'Target.closeTarget', { targetId: crashedId });
+    assert.equal(state.views.has(crashedId), false, 'destroyed cleanup still runs after a crash');
+    assert.equal(crashedView.webContents.debugger.listenerCount('message'), 0);
+  } finally { await host.dispose(); }
+});
+
 function fakeElectron() {
   const ipcMain = new EventEmitter();
   const session = { fromPartition() { return { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, on() {}, getUserAgent: () => 'Mozilla/5.0 Chrome/120.0.0.0 Electron/44.0.0' , setUserAgent() {} }; } };
