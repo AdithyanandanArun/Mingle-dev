@@ -168,6 +168,74 @@ describe('client request IDs on standalone sends', () => {
   });
 });
 
+describe('client request acknowledgments and keyed steering', () => {
+  /** Makes the example session a steerable Codex session. Steer calls are recorded; each waits on the returned gate. */
+  async function runningCodexTurn(t: TestApp) {
+    const steers: string[] = [];
+    const steerGate = deferred();
+    const detect = t.fake.detectProviders.bind(t.fake);
+    t.fake.detectProviders = async (settings) => (await detect(settings)).map((info) => info.id === 'codex' ? { ...info, available: true, reason: null } : info);
+    const create = t.fake.createAdapter.bind(t.fake);
+    t.fake.createAdapter = (provider) => ({ ...create(provider), ...(provider === 'codex' ? { isSteerable: () => true, steer: async (content: string) => { steers.push(content); await steerGate.promise; } } : {}) });
+    await t.api('POST', '/api/providers/refresh', {});
+    expect((await t.api('PATCH', `/api/sessions/${sid}`, { provider: 'codex', model: 'gpt-6.1-sol' })).status).toBe(200);
+    const turnGate = deferred();
+    t.fake.script = async () => { await turnGate.promise; };
+    await send(t, { content: 'first' });
+    await waitFor(() => t.app.runtime.isSteerable(sid));
+    return { steers, steerGate, turnGate };
+  }
+
+  it('steers a running Codex turn for a keyed send and replays it with the steered message ID', async () => {
+    const t = await boot();
+    const { steers, steerGate, turnGate } = await runningCodexTurn(t);
+    steerGate.resolve();
+    const steered = await send(t, { content: 'focus on tests', clientRequestId: 'req-steer-0001' });
+    expect(steered.status).toBe(202);
+    const [message] = userMessagesWith(t, 'focus on tests');
+    expect(message).toMatchObject({ clientRequestId: 'req-steer-0001', kind: 'steered' });
+    expect(steered.json).toEqual({ accepted: true, steered: true, messageId: message!.id });
+
+    const replayed = await send(t, { content: 'focus on tests', clientRequestId: 'req-steer-0001' });
+    expect(replayed.status).toBe(202);
+    expect(replayed.json).toEqual({ accepted: true, replayed: true, messageId: message!.id, steered: true });
+    expect(steers).toEqual(['focus on tests']);
+    expect(userMessagesWith(t, 'focus on tests')).toHaveLength(1);
+    expect(queueOf(t)).toHaveLength(0);
+    turnGate.resolve();
+  });
+
+  it('steers the provider exactly once when concurrent duplicates of a keyed steer arrive together', async () => {
+    const t = await boot();
+    const { steers, steerGate, turnGate } = await runningCodexTurn(t);
+    const burst = Promise.all([
+      send(t, { content: 'once only', clientRequestId: 'req-steer-burst1' }),
+      send(t, { content: 'once only', clientRequestId: 'req-steer-burst1' }),
+    ]);
+    await waitFor(() => steers.length === 1);
+    // Holds the first steer open long enough for the duplicate to reach the in-flight wait.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    steerGate.resolve();
+    const [a, b] = await burst;
+    expect([a.status, b.status]).toEqual([202, 202]);
+    expect(steers).toEqual(['once only']);
+    expect(userMessagesWith(t, 'once only')).toHaveLength(1);
+    expect([a.json, b.json].filter((body) => body.replayed)).toHaveLength(1);
+    expect(a.json.messageId).toBeTruthy();
+    expect(b.json.messageId).toBe(a.json.messageId);
+    turnGate.resolve();
+  });
+
+  it('acknowledges a fresh keyed start with the ID of the user message it created', async () => {
+    const t = await boot();
+    const first = await send(t, { content: 'hello with id', clientRequestId: 'req-ack-start1' });
+    expect(first.status).toBe(202);
+    const [message] = userMessagesWith(t, 'hello with id');
+    expect(first.json).toEqual({ accepted: true, messageId: message!.id });
+    await waitFor(() => !t.app.runtime.isActive(sid) && t.fake.runs.length === 1);
+  });
+});
+
 describe('client request ID migration', () => {
   it('adds the nullable columns and unique indexes to an upgraded database', () => {
     const directory = mkdtempSync(join(tmpdir(), 'mingle-send-idempotency-'));
