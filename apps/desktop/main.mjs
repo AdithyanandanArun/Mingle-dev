@@ -14,6 +14,7 @@ import { readLoginPath } from './shell-environment.mjs';
 import { createWindowDecorationPreference } from './window-decoration.mjs';
 import { registerWindowDecorationIpc } from './window-decoration-ipc.mjs';
 import { createDesktopAppUpdate } from './app-update.mjs';
+import { decideMainRendererRecovery } from './renderer-crash-policy.mjs';
 
 const root = app.isPackaged ? join(process.resourcesPath, 'workspace') : fileURLToPath(new URL('../../', import.meta.url));
 const serverRoot = join(root, 'apps/server');
@@ -46,6 +47,8 @@ let shutdownPending = false;
 let mainWindow;
 let workspaceUrl;
 let embeddedBrowserHost;
+let lastMainRendererCrashAt;
+let mainRendererPromptOpen = false;
 const embeddedViewsByWindow = new Map();
 const browserWindows = new Map();
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
@@ -124,6 +127,39 @@ function openExternalWebTarget(target, origin) {
     const parsed = new URL(target);
     if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin !== origin) void shell.openExternal(parsed.href);
   } catch { /* invalid targets are blocked */ }
+}
+
+/**
+ * Keeps the main window usable when its workspace renderer dies. The first crash reloads the page; a crash repeating
+ * within the policy window asks the user to reload or quit, so a crash loop cannot reload forever.
+ */
+function watchWorkspaceRenderer(window) {
+  const contents = uiContents(window);
+  contents.on('render-process-gone', (_event, details) => {
+    if (quitting || !isLiveWindow(window) || contents.isDestroyed()) return;
+    const reason = details?.reason ?? 'unknown';
+    const now = Date.now();
+    const action = decideMainRendererRecovery({ reason, now, previousCrashAt: lastMainRendererCrashAt });
+    if (action === 'ignore') return;
+    lastMainRendererCrashAt = now;
+    console.error(`Mingle workspace renderer exited (${reason}, exit code ${details?.exitCode ?? 'unknown'}).`);
+    if (action === 'reload') {
+      contents.reload();
+      return;
+    }
+    if (mainRendererPromptOpen) return;
+    mainRendererPromptOpen = true;
+    // Dismissing the dialog (Escape or close) reloads: only the explicit Quit button stops running work.
+    void dialog.showMessageBox(window, {
+      type: 'error', title: 'Mingle', message: 'The Mingle workspace stopped unexpectedly again.',
+      detail: 'Reload the workspace to continue, or quit Mingle. Running work stops when Mingle quits.',
+      buttons: ['Reload', 'Quit'], defaultId: 0, cancelId: 0,
+    }).then(({ response }) => {
+      if (quitting || !isLiveWindow(window) || contents.isDestroyed()) return;
+      if (response === 1) app.quit();
+      else contents.reload();
+    }).catch(error => console.error('Could not show the renderer recovery prompt.', error)).finally(() => { mainRendererPromptOpen = false; });
+  });
 }
 
 function configureWorkspaceWindow(window, origin) {
@@ -342,6 +378,7 @@ async function openWorkspace() {
   attachWorkspaceUi(window, '#0a0a0a');
   mainWindow = window;
   configureWorkspaceWindow(window, new URL(url).origin);
+  watchWorkspaceRenderer(window);
   await uiContents(window).loadURL(projectInvitationDispatcher.getStartupUrl());
   focusMainWindow();
   projectInvitationDispatcher.markWorkspaceReady();
