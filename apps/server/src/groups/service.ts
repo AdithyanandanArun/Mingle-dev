@@ -7,7 +7,7 @@ import {
 import type {
   AddGroupAgent, AgentConfiguration, AutonomyConfig, ConversationGroup, CreateGroup, GroupAssignment, GroupDelivery, GroupMember, GroupMessage, GroupMode, MessageContextRef, SessionPlan,
   GroupMemberHealth, GroupMilestone, GroupRecoveryPolicy, GroupRecoveryState, ProviderFailure, RecoveryActionRequest, RecoveryActionResult, RecoveryCheckpoint,
-  GroupRunContext, GroupSnapshot, ProviderInfo, ProviderSkill, Session, Task, TeamAcceptTask, TeamArtifactSchema, TeamAssignSchema, TeamMessageSchema, TeamStatusSchema, UpdateGroupSchema,
+  GroupRunContext, GroupSendAcknowledgment, GroupSnapshot, ProviderInfo, ProviderSkill, Session, Task, TeamAcceptTask, TeamArtifactSchema, TeamAssignSchema, TeamMessageSchema, TeamStatusSchema, UpdateGroupSchema,
 } from '@mingle/contracts';
 import type { z } from 'zod';
 import { unfinishedDeps } from '../dag.ts';
@@ -109,6 +109,12 @@ function isSafeBranchName(value: string): boolean {
     && value.split('/').every((part) => part && part !== '.' && part !== '..' && !part.endsWith('.lock'));
 }
 const forbidden = (message: string) => new HttpError(403, message);
+/** Canonical identity of one group send payload. A reused clientMessageId must match it to be acknowledged as a replay. */
+function groupSendFingerprint(input: { content: string; intent: 'normal' | 'plan'; recipients?: readonly string[]; invocation?: unknown; attachmentIds?: readonly string[]; contextRefs?: unknown }): string {
+  return createHash('sha256').update(JSON.stringify([
+    input.content, input.intent, [...(input.recipients ?? [])].sort(), input.invocation ?? null, [...(input.attachmentIds ?? [])].sort(), input.contextRefs ?? [],
+  ])).digest('hex');
+}
 const effectiveTurnLimit = (group: ConversationGroup): number | null => {
   const autonomy = group.autonomy;
   return autonomy?.emergencyTurnLimit === undefined ? group.maxTurns : autonomy.emergencyTurnLimit;
@@ -1091,13 +1097,26 @@ export class GroupService {
 
   // ---------------------------------------------------------------- user messages
 
-  async send(groupId: string, input: { content: string; recipients?: string[]; intent?: 'normal' | 'plan'; clientMessageId?: string; attachmentIds?: string[]; contextRefs?: MessageContextRef[]; invocation?: NativeInvocationInput; executionPlanId?: string }): Promise<GroupSnapshot> {
+  /**
+   * A reused clientMessageId acknowledges the message it stored when the payload matches, and is a 409 otherwise. The
+   * check and the insert run without an intervening await, so a concurrent duplicate sees the stored row.
+   */
+  async send(groupId: string, input: { content: string; recipients?: string[]; intent?: 'normal' | 'plan'; clientMessageId?: string; attachmentIds?: string[]; contextRefs?: MessageContextRef[]; invocation?: NativeInvocationInput; executionPlanId?: string }): Promise<GroupSnapshot & { acknowledged: GroupSendAcknowledgment }> {
     this.assertOpen();
     let group = this.requireGroup(groupId);
-    if (input.clientMessageId && this.repo.messageByClientId(group.id, input.clientMessageId)) return this.snapshot(group);
-    let members = this.repo.members(group.id, false);
     const content = clean(input.content, 100_000);
     const intent = input.intent ?? 'normal';
+    const fingerprint = groupSendFingerprint({ content, intent, recipients: input.recipients, invocation: input.invocation, attachmentIds: input.attachmentIds, contextRefs: input.contextRefs });
+    if (input.clientMessageId) {
+      const prior = this.repo.clientMessageReplay(group.id, input.clientMessageId);
+      if (prior) {
+        // Rows stored before fingerprints existed can only be compared by content.
+        const same = prior.fingerprint ? prior.fingerprint === fingerprint : prior.message.content === content;
+        if (!same) throw conflict('This client message ID was already used for a different group message.');
+        return { ...this.snapshot(group), acknowledged: { messageId: prior.message.id, replayed: true } };
+      }
+    }
+    let members = this.repo.members(group.id, false);
     if (intent === 'plan' && input.invocation) throw unprocessable('Native read-only plan mode accepts a regular planning prompt, not provider commands or skills.');
     if (intent === 'plan' && /^\s*(?:@[A-Za-z0-9_-]+(?:\s*,\s*|\s+))*[/$][A-Za-z0-9]/.test(content)) throw unprocessable('Native read-only plan mode accepts a regular planning prompt, not provider commands or skills.');
     let invocation: GroupInvocation | undefined;
@@ -1164,8 +1183,10 @@ export class GroupService {
       }
     }
     for (const member of route.recipients) if (!this.store.getSession(member.sessionId)) throw conflict(`@${member.handle} is archived. Remove it from the group first.`);
+    let messageId = '';
     this.store.tx(() => {
-      const message = this.repo.insertMessage({ groupId: group.id, senderMemberId: null, recipients: route.recipients.map((m) => m.id), kind: 'user', content: sendContent, clientMessageId: input.clientMessageId ?? null, invocation, contextRefs: input.contextRefs });
+      const message = this.repo.insertMessage({ groupId: group.id, senderMemberId: null, recipients: route.recipients.map((m) => m.id), kind: 'user', content: sendContent, clientMessageId: input.clientMessageId ?? null, clientMessageFingerprint: input.clientMessageId ? fingerprint : null, invocation, contextRefs: input.contextRefs });
+      messageId = message.id;
       if (input.attachmentIds?.length) this.attachments?.claim({ kind: 'group', id: groupId }, input.attachmentIds, 'group_message', message.id);
       const requestId = newRequestId();
       this.repo.insertRequest({ id: requestId, groupId: group.id, messageId: message.id, plannerMemberId: route.planner.id, intent, executionPlanId: executionPlan?.id });
@@ -1186,7 +1207,7 @@ export class GroupService {
       });
     });
     this.schedule(group.id);
-    return this.get(group.id);
+    return { ...this.get(group.id), acknowledged: { messageId, replayed: false } };
   }
 
   async executePlan(sessionId: string, planId: string, prompt: string): Promise<{ deliveryId: string; runId: string | null }> {

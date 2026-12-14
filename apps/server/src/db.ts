@@ -476,6 +476,9 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
       db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS messages_client_request ON messages(session_id, client_request_id) WHERE client_request_id IS NOT NULL;
         CREATE UNIQUE INDEX IF NOT EXISTS queued_messages_client_request ON queued_messages(session_id, client_request_id) WHERE client_request_id IS NOT NULL;`);
     },
+    // Group sends store the fingerprint of their payload so a reused clientMessageId with different content is rejected.
+    // Rows written before this migration have none and are compared by content only.
+    (db) => addColumn(db, 'group_messages', 'client_message_fingerprint', 'ALTER TABLE group_messages ADD COLUMN client_message_fingerprint TEXT;'),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

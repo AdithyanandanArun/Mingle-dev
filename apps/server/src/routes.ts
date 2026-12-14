@@ -640,8 +640,8 @@ export function buildRouter(s: Services) {
       if (selected?.length) throw badRequest('Select skills in an independent session. Address provider actions directly to one group agent.');
       const member = group.members.find((row) => row.sessionId === id && !row.removedAt);
       if (!member) throw conflict('This agent is no longer in the group. Refresh the conversation.');
-      if (clientRequestId) throw badRequest('Client request IDs are supported only for standalone sessions.');
-      return new Reply(202, await s.groups.send(group.group.id, { content, attachmentIds, contextRefs, ...(id === group.group.anchorSessionId ? {} : { recipients: [member.id] }) }));
+      // The group's own clientMessageId dedupe makes the request ID idempotent for group-delivered sessions too.
+      return new Reply(202, await s.groups.send(group.group.id, { content, attachmentIds, contextRefs, ...(clientRequestId ? { clientMessageId: clientRequestId } : {}), ...(id === group.group.anchorSessionId ? {} : { recipients: [member.id] }) }));
     }
     const skillIds = [...new Set(selected ?? [])];
     // A client request ID makes the send idempotent: a replay acknowledges the stored send without creating anything.

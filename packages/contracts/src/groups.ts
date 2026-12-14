@@ -97,6 +97,8 @@ export interface GroupAssignment {
   /** Present after a full-access orchestrator verifies and accepts this assignment. */
   acceptedBy?: 'orchestrator'; verificationSummary?: string;
 }
+/** What a group send resolved to. `replayed` is true when a reused clientMessageId returned the message it stored earlier. */
+export interface GroupSendAcknowledgment { messageId: string; replayed: boolean }
 export interface GroupSnapshot {
   group: ConversationGroup; members: GroupMember[]; messages: GroupMessage[];
   requests: GroupRequest[]; deliveries: GroupDelivery[]; assignments: GroupAssignment[];

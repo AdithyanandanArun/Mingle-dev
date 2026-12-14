@@ -202,12 +202,12 @@ export class GroupRepo {
   }
   insertMessage(m: {
     groupId: string; senderMemberId: string | null; recipients: string[]; kind: GroupMessage['kind']; content: string; requestId?: string | null;
-    replyToId?: string | null; sourceMessageId?: string | null; sourceRunId?: string | null; clientMessageId?: string | null; invocation?: GroupInvocation | null; contextRefs?: GroupMessage['contextRefs'];
+    replyToId?: string | null; sourceMessageId?: string | null; sourceRunId?: string | null; clientMessageId?: string | null; clientMessageFingerprint?: string | null; invocation?: GroupInvocation | null; contextRefs?: GroupMessage['contextRefs'];
   }): GroupMessage {
     const id = messageId();
-    this.run(`INSERT INTO group_messages(id, group_id, sender_member_id, recipient_member_ids, kind, content, request_id, reply_to_id, source_message_id, source_run_id, client_message_id, created_at, invocation, context_refs_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, m.groupId, m.senderMemberId, JSON.stringify(m.recipients), m.kind, m.content, m.requestId ?? null,
-    m.replyToId ?? null, m.sourceMessageId ?? null, m.sourceRunId ?? null, m.clientMessageId ?? null, nowIso(), m.invocation ? JSON.stringify(m.invocation) : null, m.contextRefs?.length ? JSON.stringify(m.contextRefs) : null);
+    this.run(`INSERT INTO group_messages(id, group_id, sender_member_id, recipient_member_ids, kind, content, request_id, reply_to_id, source_message_id, source_run_id, client_message_id, created_at, invocation, context_refs_json, client_message_fingerprint)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, m.groupId, m.senderMemberId, JSON.stringify(m.recipients), m.kind, m.content, m.requestId ?? null,
+    m.replyToId ?? null, m.sourceMessageId ?? null, m.sourceRunId ?? null, m.clientMessageId ?? null, nowIso(), m.invocation ? JSON.stringify(m.invocation) : null, m.contextRefs?.length ? JSON.stringify(m.contextRefs) : null, m.clientMessageFingerprint ?? null);
     return this.getMessage(id)!;
   }
   getMessage(id: string): GroupMessage | undefined {
@@ -217,6 +217,11 @@ export class GroupRepo {
   messageByClientId(groupId: string, clientMessageId: string): GroupMessage | undefined {
     const row = this.get('SELECT * FROM group_messages WHERE group_id = ? AND client_message_id = ?', groupId, clientMessageId);
     return row ? mapMessage(row) : undefined;
+  }
+  /** The message stored under a client message ID with its payload fingerprint (null for rows written before fingerprints). */
+  clientMessageReplay(groupId: string, clientMessageId: string): { message: GroupMessage; fingerprint: string | null } | undefined {
+    const row = this.get('SELECT * FROM group_messages WHERE group_id = ? AND client_message_id = ?', groupId, clientMessageId);
+    return row ? { message: mapMessage(row), fingerprint: (row.client_message_fingerprint as string | null) ?? null } : undefined;
   }
   recentMessages(groupId: string, limit: number): GroupMessage[] {
     return this.withAttachments(this.all('SELECT * FROM group_messages WHERE group_id = ? ORDER BY seq DESC LIMIT ?', groupId, limit).reverse().map(mapMessage));
