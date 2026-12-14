@@ -657,7 +657,8 @@ export function buildRouter(s: Services) {
     const deliver = async (): Promise<Reply> => {
       const prior = replay();
       if (prior) return prior;
-      if ((s.runtime.canQueue(id) && session.status === 'running') || session.status === 'waiting') {
+      // A finished run may still hold the session while its provider exits; queue instead of starting a second writer.
+      if ((s.runtime.canQueue(id) && session.status === 'running') || session.status === 'waiting' || s.runtime.isCleanupPending(id)) {
         if (session.status === 'waiting') throw conflict('A pending question or approval must be resolved before sending a message.');
         const attachments = s.attachments.validate({ kind: 'session', id }, attachmentIds ?? []);
         validateSessionAttachmentSupport(s, session, attachments, content);

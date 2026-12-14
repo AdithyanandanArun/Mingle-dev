@@ -272,9 +272,16 @@ describe('provider runs', () => {
     await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/interrupt`);
     await waitFor(async () => (await session(t)).status === 'interrupted', 3000);
     expect(t.app.runtime.activeCount()).toBe(1);
-    expect((await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/messages`, { content: 'too soon' })).status).toBe(409);
+    // A new message is durable but waits in the queue; the provider is never given a second writer.
+    const queued = await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/messages`, { content: 'too soon' });
+    expect(queued.status).toBe(202);
+    expect(queued.json.queued).toMatchObject({ content: 'too soon' });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(t.fake.runs).toHaveLength(1);
     cleanup.resolve();
+    await waitFor(() => t.fake.runs.length === 2);
     await waitFor(() => t.app.runtime.activeCount() === 0);
+    expect(t.app.store.listQueuedMessages(EXAMPLE_CONTRACT_SESSION_ID)).toHaveLength(0);
     t.fake.script = async () => undefined;
     expect((await t.api('POST', `/api/sessions/${EXAMPLE_CONTRACT_SESSION_ID}/messages`, { content: 'after cleanup' })).status).toBe(202);
   });

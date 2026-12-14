@@ -31,6 +31,8 @@ import type { WorkflowFinish } from '@mingle/contracts';
 export interface RuntimeOptions {
   /** Milliseconds to wait after an abort before declaring an unresponsive adapter interrupted. */
   abortGraceMs?: number;
+  /** Milliseconds after Stop before the visible run is finalized as interrupted; cleanup may continue under the session lock. */
+  abortFinalizeMs?: number;
   /** Interval for persisting streamed assistant text. */
   flushIntervalMs?: number;
   /** Maximum time to wait for a native provider question before cancelling the run. */
@@ -290,6 +292,7 @@ export class SessionRuntime {
   private workflowHooks?: SessionWorkflowHooks;
   private attachmentService?: AttachmentService;
   private readonly abortGraceMs: number;
+  private readonly abortFinalizeMs: number;
   private readonly flushIntervalMs: number;
   private readonly userInputTimeoutMs: number;
 
@@ -301,6 +304,8 @@ export class SessionRuntime {
   ) {
     // Covers the supported adapters' interrupt grace and escalating process shutdown.
     this.abortGraceMs = options.abortGraceMs ?? 30_000;
+    // Stop becomes visible quickly; the session lock still waits for the provider to actually exit (up to abortGraceMs).
+    this.abortFinalizeMs = options.abortFinalizeMs ?? Math.min(5_000, this.abortGraceMs);
     this.flushIntervalMs = options.flushIntervalMs ?? 300;
     this.userInputTimeoutMs = options.userInputTimeoutMs ?? 5 * 60_000;
   }
@@ -346,6 +351,8 @@ export class SessionRuntime {
   }
   isProviderUnderMaintenance(provider: Provider): boolean { return this.providerMaintenance.has(provider); }
   canQueue(sessionId:string): boolean { const run=this.active.get(sessionId); return Boolean(run && !run.cleanupPending && !run.closed); }
+  /** True while a finished run's provider is still exiting; the session lock stays held until it releases. */
+  isCleanupPending(sessionId: string): boolean { return this.active.get(sessionId)?.cleanupPending === true; }
   isSteerable(sessionId: string): boolean { const run=this.active.get(sessionId); return Boolean(run && run.providerPhase && !run.closed && !run.cleanupPending && run.provider==='codex' && run.adapter?.steer && run.adapter.isSteerable?.()); }
   /** `kind` is server-owned provenance for the stored user-side record; internal results are never shown as ordinary chat. */
   /**
@@ -834,11 +841,12 @@ export class SessionRuntime {
   }
 
   private async waitForProvider(run: ActiveRun, native: Promise<void>, signal: AbortSignal) {
-    const result = await this.waitForNative(native, signal);
+    // Finalize the user-visible run quickly after Stop instead of waiting the full provider grace.
+    const result = await this.waitForNative(native, signal, this.abortFinalizeMs);
     if (result.kind === 'grace') {
       this.log('warn', `Adapter for session ${run.sessionId} ignored abort; keeping its session locked until cleanup finishes`);
       run.cleanupPending = true;
-      // Do not grant another writer access while the abandoned provider is still exiting.
+      // Do not grant another writer access while the abandoned provider is still exiting. Queued work drains after release.
       void native.then(() => this.releaseAfterCleanup(run), () => this.releaseAfterCleanup(run));
     }
     return result;
@@ -1624,13 +1632,13 @@ export class SessionRuntime {
     };
   }
 
-  private waitForNative<T>(native: Promise<T>, signal: AbortSignal): Promise<{ kind: 'result'; result: T } | { kind: 'error'; error: unknown } | { kind: 'grace' }> {
+  private waitForNative<T>(native: Promise<T>, signal: AbortSignal, graceMs = this.abortGraceMs): Promise<{ kind: 'result'; result: T } | { kind: 'error'; error: unknown } | { kind: 'grace' }> {
     const settled = native.then((result) => ({ kind: 'result' as const, result }), (error: unknown) => ({ kind: 'error' as const, error }));
     const grace = new Promise<{ kind: 'grace' }>((resolve) => {
       let timer: NodeJS.Timeout | null = null;
       const onAbort = () => {
         if (timer) return;
-        timer = setTimeout(() => resolve({ kind: 'grace' }), this.abortGraceMs);
+        timer = setTimeout(() => resolve({ kind: 'grace' }), graceMs);
         timer.unref();
       };
       if (signal.aborted) onAbort();
@@ -1682,6 +1690,9 @@ export class SessionRuntime {
   private async finish(run: ActiveRun, outcome: 'completed' | 'failed' | 'interrupted', failure: string | null, changes: RunChanges, durationMs = Math.max(0, Math.round(performance.now() - run.tick)), finishedAt = nowIso()): Promise<void> {
     run.closed = true;
     run.acceptingTools = false;
+    // Measure from the acknowledged Stop to this visible finalization; provider cleanup may still be running.
+    const stopLatencyMs = run.stopRequestedAt ? Math.max(0, Date.parse(finishedAt) - Date.parse(run.stopRequestedAt)) : null;
+    const measuredStopLatency = stopLatencyMs !== null && Number.isFinite(stopLatencyMs) ? stopLatencyMs : null;
     this.cancelRunQuestions(run, outcome === 'completed' ? 'The provider run finished before the question was answered.' : `The provider run was ${outcome}.`);
     this.denyApprovals(run, outcome === 'completed' ? 'run finished' : outcome);
     try {
@@ -1722,12 +1733,13 @@ export class SessionRuntime {
         this.store.recordEvent({
           projectId: session.projectId, sessionId: run.sessionId, type: `session.run.${outcome}`,
           summary: outcome === 'completed' ? `Run completed: ${session.name}` : outcome === 'failed' ? `Run failed: ${session.name}` : `Run interrupted: ${session.name}`,
-          payload: { runId: run.id, durationMs, taskId: run.taskId, ...(failure ? { error: failure } : {}) },
+          payload: { runId: run.id, durationMs, taskId: run.taskId, ...(failure ? { error: failure } : {}), ...(measuredStopLatency !== null ? { provider: run.provider, stopLatencyMs: measuredStopLatency } : {}) },
         });
       });
     } catch (error) {
       this.log('error', `Failed to finalise run for ${run.sessionId}: ${redactSecrets(errorMessage(error)).slice(0, 500)}`);
     }
+    if (measuredStopLatency !== null) this.log('info', `Stop took ${measuredStopLatency} ms for ${run.provider}`);
     let failureInfo: RunEndInfo['failureInfo'] = null;
     if (outcome === 'failed' && failure) {
       try {
