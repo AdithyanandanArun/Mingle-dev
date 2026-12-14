@@ -236,6 +236,10 @@ describe('client request acknowledgments and keyed steering', () => {
   });
 });
 
+// Migration 39 added these columns; migration 40 (group message fingerprints) was appended later, so the test
+// rewinds explicitly to the schema just before 39 instead of assuming the client request IDs are the last migration.
+const CLIENT_REQUEST_ID_MIGRATION = 39;
+
 describe('client request ID migration', () => {
   it('adds the nullable columns and unique indexes to an upgraded database', () => {
     const directory = mkdtempSync(join(tmpdir(), 'mingle-send-idempotency-'));
@@ -248,7 +252,7 @@ describe('client request ID migration', () => {
         ALTER TABLE messages DROP COLUMN client_request_fingerprint;
         ALTER TABLE messages DROP COLUMN client_request_id;
         ALTER TABLE queued_messages DROP COLUMN client_request_id;
-        PRAGMA user_version = ${SCHEMA_VERSION - 1};`);
+        PRAGMA user_version = ${CLIENT_REQUEST_ID_MIGRATION - 1};`);
       before.close();
 
       const upgraded = openDatabase(file);
