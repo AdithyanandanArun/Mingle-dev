@@ -90,8 +90,12 @@ export interface ToolActivity {
  * record remain the place to inspect the result.
  */
 export const SUBAGENT_RESULT_KIND = 'subagent-result';
-export interface Message { id: string; sessionId: string; role: 'user' | 'assistant' | 'system' | 'tool'; content: string; createdAt: string; /** Server-assigned provenance such as `subagent-result`; never copied from client input. */ kind?: string; runId?: string; attachments?: import('./attachments').AttachmentRef[]; contextRefs?: import('./message-context').MessageContextRef[] }
+export interface Message { id: string; sessionId: string; role: 'user' | 'assistant' | 'system' | 'tool'; content: string; createdAt: string; /** Server-assigned provenance such as `subagent-result`; never copied from client input. */ kind?: string; runId?: string;
+  /** The client request ID this stored user message was accepted under, so a replayed send resolves to it. */
+  clientRequestId?: string; attachments?: import('./attachments').AttachmentRef[]; contextRefs?: import('./message-context').MessageContextRef[] }
 export interface QueuedMessage {
+  /** The client request ID this queued item was accepted under; a replay resolves to this item or to the message it started. */
+  clientRequestId?: string;
   id: string; sessionId: string; content: string; intent: 'normal' | 'plan'; memory?: 'exclude'; skills: string[]; attachmentIds: string[]; contextRefs: import('./message-context').MessageContextRef[]; createdAt: string;
   /** Server-owned: `subagent-result` marks an internal delegated-subagent result that the queue view should hide. */
   kind?: 'subagent-result';
@@ -249,6 +253,8 @@ export const UpdateSessionSchema = z.object({
   model: z.string().trim().min(1).max(150).optional(), effort: EffortSchema.optional(), policy: PolicySchema.optional(), serviceTier: ServiceTierSchema.optional(),
   pinned: z.boolean().optional(), unread: z.boolean().optional(),
 }).strict().refine((patch) => Object.keys(patch).length > 0, 'Supply a session setting to update');
+/** Client-generated per-send identity. Retries reuse it; the server replays the original acknowledgment for an identical payload. */
+export const ClientRequestIdSchema = z.string().min(8).max(100).regex(/^[A-Za-z0-9_-]+$/);
 /** Strict on purpose: no `kind` field, so a client cannot forge server-owned provenance such as `SUBAGENT_RESULT_KIND`. */
 export const SendMessageSchema = z.object({
   content: z.string().trim().max(100_000).default(''), intent: z.enum(['normal', 'plan']).default('normal'), memory: z.enum(['exclude']).optional(), skills: z.array(z.string().min(1).max(4096)).max(20).optional(),
@@ -256,6 +262,7 @@ export const SendMessageSchema = z.object({
   queueOnly: z.boolean().optional(),
   attachmentIds: AttachmentIdsSchema.optional(),
   contextRefs: MessageContextRefsSchema.optional(),
+  clientRequestId: ClientRequestIdSchema.optional(),
 }).strict().refine((body) => body.content.length > 0 || (body.attachmentIds?.length ?? 0) > 0, { message: 'Write a message or attach a file', path: ['content'] });
 export const CreateTaskSchema = z.object({ projectId: z.string().min(1), title: z.string().trim().min(1).max(200), description: z.string().max(20_000).default(''), acceptanceCriteria: z.string().max(10_000).default(''), sessionId: z.string().nullable().default(null), dependsOn: z.array(z.string()).max(100).default([]) });
 export const UpdateTaskSchema = z.object({ title: z.string().trim().min(1).max(200).optional(), description: z.string().max(20_000).optional(), acceptanceCriteria: z.string().max(10_000).optional(), sessionId: z.string().nullable().optional(), dependsOn: z.array(z.string()).max(100).optional(), status: z.enum(['backlog', 'ready', 'running', 'blocked', 'review', 'done']).optional() });

@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import type { TaskSource, ProjectContext, AppSettings, Approval, Message, Policy, Project, Provider, ProviderFailure, RecoveryCheckpoint, RunChanges, RunChangesSummary, Session, SessionStatus, SessionRun, ToolCall, ToolCategory, ToolStatus, RunReviewEvidence, RunStatus, Task, TaskStatus, WorkspaceEvent, SessionPlan, UserQuestion, UserInputAnswers, QueuedMessage, DelegatedSubagent } from '@mingle/contracts';
 import { RUN_REVIEW_COMMAND_LIMIT, RUN_REVIEW_PROBLEM_LIMIT } from '@mingle/contracts';
 import { SCHEMA_VERSION } from './db.ts';
@@ -75,10 +76,28 @@ const mapSessionWithContext = (db: DatabaseSync, r: Row, context?: Row | null): 
   return session;
 };
 const mapDelegated = (r: Row): DelegatedSubagent => ({ id:r.id as string,parentSessionId:r.parent_session_id as string,childSessionId:r.child_session_id as string,name:r.name as string,provider:r.provider as Provider,model:r.model as string,task:r.task as string,status:r.status as DelegatedSubagent['status'],requestedBy:r.requested_by as DelegatedSubagent['requestedBy'],startedAt:r.started_at as string,endedAt:(r.ended_at as string|null)??null,resultPreview:(r.result_preview as string|null)??null,error:(r.error as string|null)??null,resultDelivered:r.result_delivered===1 });
+/** Canonical identity of one send payload. A replayed client request ID must match it to be accepted as the same send. */
+export function sendRequestFingerprint(input: { content: string; intent?: 'normal' | 'plan'; memory?: 'exclude'; skills?: readonly string[]; attachmentIds?: readonly string[]; contextRefs?: unknown }): string {
+  return createHash('sha256').update(JSON.stringify([
+    input.content, input.intent ?? 'normal', input.memory === 'exclude' ? 'exclude' : 'include',
+    [...new Set(input.skills ?? [])], input.attachmentIds ?? [], input.contextRefs ?? [],
+  ])).digest('hex');
+}
+/** The request identity a queued item carries onto the user message it starts. */
+export interface ClientRequest { id: string; fingerprint: string }
+export function queuedClientRequest(item: QueuedMessage): ClientRequest | undefined {
+  return item.clientRequestId ? { id: item.clientRequestId, fingerprint: sendRequestFingerprint(item) } : undefined;
+}
+/** A stored send that already owns a client request ID: either still queued, or started as a user message. */
+export type SendReplay =
+  | { kind: 'queued'; queued: QueuedMessage; fingerprint: string }
+  | { kind: 'message'; message: Message; fingerprint: string | null };
+
 const mapMessage = (r: Row): Message => {
   const message: Message = { id: r.id as string, sessionId: r.session_id as string, role: r.role as Message['role'], content: r.content as string, createdAt: r.created_at as string };
   if (r.kind) message.kind = r.kind as string;
   if (r.run_id) message.runId = r.run_id as string;
+  if (r.client_request_id) message.clientRequestId = r.client_request_id as string;
   if (r.context_refs_json) message.contextRefs = JSON.parse(r.context_refs_json as string) as Message['contextRefs'];
   return message;
 };
@@ -657,9 +676,9 @@ export class Store {
   }
 
   // messages
-  listQueuedMessages(sessionId: string): QueuedMessage[] { return this.all('SELECT * FROM queued_messages WHERE session_id=? ORDER BY created_at,id', sessionId).map((r) => ({ id:r.id as string, sessionId:r.session_id as string, content:r.content as string, intent:r.intent as QueuedMessage['intent'], ...(r.memory_mode === 'exclude' ? { memory:'exclude' as const } : {}), skills:JSON.parse(r.skills_json as string) as string[], attachmentIds:JSON.parse(r.attachment_ids_json as string) as string[], contextRefs:JSON.parse(r.context_refs_json as string) as QueuedMessage['contextRefs'], createdAt:r.created_at as string, ...(r.kind === 'subagent-result' ? { kind:'subagent-result' as const, subagentId:(r.subagent_id as string | null) ?? undefined } : {}), ...(r.dispatch_requested_at ? { dispatching:true as const } : {}) })); }
-  enqueueMessage(input: Omit<QueuedMessage, 'createdAt'> & { createdAt?: string }): QueuedMessage { const previous=this.listQueuedMessages(input.sessionId).at(-1)?.createdAt; const candidate=input.createdAt??nowIso(); const createdAt=previous && candidate<=previous ? new Date(Date.parse(previous)+1).toISOString() : candidate; this.run('INSERT INTO queued_messages(id,session_id,content,intent,skills_json,attachment_ids_json,context_refs_json,created_at,memory_mode,kind,subagent_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',input.id,input.sessionId,input.content,input.intent,JSON.stringify(input.skills),JSON.stringify(input.attachmentIds),JSON.stringify(input.contextRefs),createdAt,input.memory==='exclude'?'exclude':'include',input.kind??null,input.subagentId??null); this.touch(input.sessionId); return this.listQueuedMessages(input.sessionId).find((m)=>m.id===input.id)!; }
-  enqueueMessageFront(input: Omit<QueuedMessage, 'createdAt'> & { createdAt?: string }): QueuedMessage { const first=this.listQueuedMessages(input.sessionId)[0]?.createdAt; const candidate=input.createdAt??nowIso(); const createdAt=first && candidate>=first ? new Date(Date.parse(first)-1).toISOString() : candidate; this.run('INSERT INTO queued_messages(id,session_id,content,intent,skills_json,attachment_ids_json,context_refs_json,created_at,memory_mode,kind,subagent_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',input.id,input.sessionId,input.content,input.intent,JSON.stringify(input.skills),JSON.stringify(input.attachmentIds),JSON.stringify(input.contextRefs),createdAt,input.memory==='exclude'?'exclude':'include',input.kind??null,input.subagentId??null); this.touch(input.sessionId); return this.listQueuedMessages(input.sessionId).find((m)=>m.id===input.id)!; }
+  listQueuedMessages(sessionId: string): QueuedMessage[] { return this.all('SELECT * FROM queued_messages WHERE session_id=? ORDER BY created_at,id', sessionId).map((r) => ({ id:r.id as string, sessionId:r.session_id as string, content:r.content as string, intent:r.intent as QueuedMessage['intent'], ...(r.memory_mode === 'exclude' ? { memory:'exclude' as const } : {}), skills:JSON.parse(r.skills_json as string) as string[], attachmentIds:JSON.parse(r.attachment_ids_json as string) as string[], contextRefs:JSON.parse(r.context_refs_json as string) as QueuedMessage['contextRefs'], createdAt:r.created_at as string, ...(r.kind === 'subagent-result' ? { kind:'subagent-result' as const, subagentId:(r.subagent_id as string | null) ?? undefined } : {}), ...(r.dispatch_requested_at ? { dispatching:true as const } : {}), ...(r.client_request_id ? { clientRequestId:r.client_request_id as string } : {}) })); }
+  enqueueMessage(input: Omit<QueuedMessage, 'createdAt'> & { createdAt?: string }): QueuedMessage { const previous=this.listQueuedMessages(input.sessionId).at(-1)?.createdAt; const candidate=input.createdAt??nowIso(); const createdAt=previous && candidate<=previous ? new Date(Date.parse(previous)+1).toISOString() : candidate; this.run('INSERT INTO queued_messages(id,session_id,content,intent,skills_json,attachment_ids_json,context_refs_json,created_at,memory_mode,kind,subagent_id,client_request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',input.id,input.sessionId,input.content,input.intent,JSON.stringify(input.skills),JSON.stringify(input.attachmentIds),JSON.stringify(input.contextRefs),createdAt,input.memory==='exclude'?'exclude':'include',input.kind??null,input.subagentId??null,input.clientRequestId??null); this.touch(input.sessionId); return this.listQueuedMessages(input.sessionId).find((m)=>m.id===input.id)!; }
+  enqueueMessageFront(input: Omit<QueuedMessage, 'createdAt'> & { createdAt?: string }): QueuedMessage { const first=this.listQueuedMessages(input.sessionId)[0]?.createdAt; const candidate=input.createdAt??nowIso(); const createdAt=first && candidate>=first ? new Date(Date.parse(first)-1).toISOString() : candidate; this.run('INSERT INTO queued_messages(id,session_id,content,intent,skills_json,attachment_ids_json,context_refs_json,created_at,memory_mode,kind,subagent_id,client_request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',input.id,input.sessionId,input.content,input.intent,JSON.stringify(input.skills),JSON.stringify(input.attachmentIds),JSON.stringify(input.contextRefs),createdAt,input.memory==='exclude'?'exclude':'include',input.kind??null,input.subagentId??null,input.clientRequestId??null); this.touch(input.sessionId); return this.listQueuedMessages(input.sessionId).find((m)=>m.id===input.id)!; }
   updateQueuedMessage(sessionId:string,id:string,content:string,expectedContent?:string): QueuedMessage | undefined { const result=this.db.prepare('UPDATE queued_messages SET content=? WHERE id=? AND session_id=? AND dispatch_requested_at IS NULL AND (? IS NULL OR content=?)').run(content,id,sessionId,expectedContent ?? null,expectedContent ?? null);if(Number(result.changes)!==1)return undefined;this.touch(sessionId);return this.listQueuedMessages(sessionId).find((m)=>m.id===id); }
   removeQueuedMessage(sessionId:string,id:string): void { this.run('DELETE FROM queued_messages WHERE id=? AND session_id=? AND dispatch_requested_at IS NULL',id,sessionId);this.touch(sessionId); }
   /** Send now: durably marks an undispatched item. Returns false when it is missing or already dispatching. */
@@ -686,11 +705,23 @@ export class Store {
     for (const row of rows) this.releaseQueuedMessage(row.session_id as string, row.id as string);
     return rows.length;
   }
-  insertMessage(input: { id?: string; sessionId: string; role: Message['role']; content: string; kind?: string | null; runId?: string; createdAt?: string; contextRefs?: Message['contextRefs'] }): Message {
+  insertMessage(input: { id?: string; sessionId: string; role: Message['role']; content: string; kind?: string | null; runId?: string; createdAt?: string; contextRefs?: Message['contextRefs']; clientRequest?: ClientRequest }): Message {
     const id = input.id ?? newId('msg');
     const createdAt = input.createdAt ?? nowIso();
-    this.run('INSERT INTO messages(id, session_id, role, content, kind, created_at, run_id, context_refs_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, input.sessionId, input.role, input.content, input.kind ?? null, createdAt, input.runId ?? null, input.contextRefs?.length ? JSON.stringify(input.contextRefs) : null);
+    this.run('INSERT INTO messages(id, session_id, role, content, kind, created_at, run_id, context_refs_json, client_request_id, client_request_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, input.sessionId, input.role, input.content, input.kind ?? null, createdAt, input.runId ?? null, input.contextRefs?.length ? JSON.stringify(input.contextRefs) : null, input.clientRequest?.id ?? null, input.clientRequest?.fingerprint ?? null);
     return this.getMessage(id)!;
+  }
+  /** The send already stored under this client request ID in the session, if any. Queued items are checked first. */
+  findSendReplay(sessionId: string, clientRequestId: string): SendReplay | undefined {
+    const queuedRow = this.get('SELECT id FROM queued_messages WHERE session_id = ? AND client_request_id = ?', sessionId, clientRequestId);
+    if (queuedRow) {
+      const queued = this.listQueuedMessages(sessionId).find((item) => item.id === queuedRow.id);
+      if (queued) return { kind: 'queued', queued, fingerprint: sendRequestFingerprint(queued) };
+    }
+    const row = this.get('SELECT id, client_request_fingerprint FROM messages WHERE session_id = ? AND client_request_id = ?', sessionId, clientRequestId);
+    if (!row) return undefined;
+    const message = this.getMessage(row.id as string);
+    return message ? { kind: 'message', message, fingerprint: (row.client_request_fingerprint as string | null) ?? null } : undefined;
   }
   getMessage(id: string): Message | undefined {
     const row = this.get('SELECT * FROM messages WHERE id = ?', id);

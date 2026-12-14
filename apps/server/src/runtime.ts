@@ -3,7 +3,8 @@ import type { ProjectIntelligenceService } from './project-intelligence/service.
 import { existsSync, statSync } from 'node:fs';
 import type { AppSettings, GroupRunContext, ProviderTaskPlan, AdapterEvent, Approval, ContextCompactionResult, EditSessionPlan, Message, MinglePlanUpdate, MingleStatusSet, Provider, ProviderFailure, ProviderSkill, RunChanges, RunOptions, Session, SessionPlan, SubagentMessage, Task, UserInputAnswers, UserQuestion, ToolActivity, ToolCall } from '@mingle/contracts';
 import type { Hub } from './hub.ts';
-import type { Store } from './store.ts';
+import { queuedClientRequest } from './store.ts';
+import type { ClientRequest, Store } from './store.ts';
 import type { TaskService } from './tasks.ts';
 import type { Logger, ProviderRuntime } from './types.ts';
 import { badRequest, conflict, errorMessage, notFound, redactSecrets, truncate, newId, nowIso } from './util.ts';
@@ -153,6 +154,8 @@ export interface StartOptions {
   attachmentIds?: string[]; attachmentOwnerKind?: 'message' | 'group_message'; attachmentOwnerId?: string; queuedAttachmentOwnerId?: string;
   /** The queued item this run replaces. Its row is deleted in the same transaction that inserts the run. */
   consumeQueuedMessageId?: string;
+  /** Client request identity stored on the user message this run starts, so a replay resolves to it. */
+  clientRequest?: ClientRequest;
   invocation?: NativeInvocation; context?: string; contextRefs?: Message['contextRefs']; deferContextResolution?: boolean; excludeProjectMemory?: boolean;
   resolveSkills?: () => Promise<ProviderSkill[]>; intent?: 'normal' | 'plan'; executionPlanId?: string;
   /** Device-owned team delivery: bypass local group context and use its encrypted Team MCP proxy. */
@@ -237,7 +240,7 @@ export class SessionRuntime {
     if(this.store.getSession(sessionId)?.status==='waiting') { this.releaseDispatch(sessionId,messageId); return; }
     try {
       const session=this.store.getSession(sessionId);
-      this.start(sessionId,item.content,{intent:item.intent,excludeProjectMemory:item.memory==='exclude',attachmentIds:item.attachmentIds,contextRefs:item.contextRefs,deferContextResolution:true,resolveSkills:session ? this.resolveQueuedSkills?.(session,item.skills) : undefined,queuedAttachmentOwnerId:item.id,consumeQueuedMessageId:item.id,origin:'queue',...queuedUserMessage(item)});
+      this.start(sessionId,item.content,{intent:item.intent,excludeProjectMemory:item.memory==='exclude',attachmentIds:item.attachmentIds,contextRefs:item.contextRefs,deferContextResolution:true,resolveSkills:session ? this.resolveQueuedSkills?.(session,item.skills) : undefined,queuedAttachmentOwnerId:item.id,consumeQueuedMessageId:item.id,origin:'queue',clientRequest:queuedClientRequest(item),...queuedUserMessage(item)});
     } catch(error) {
       // Still dispatching means the failure is ours to report; otherwise the row was consumed or released by another path.
       if(this.dispatchingItem(sessionId,messageId)) this.releaseDispatch(sessionId,messageId,`Could not start queued message: ${errorMessage(error)}`);
@@ -398,7 +401,7 @@ export class SessionRuntime {
       const proxyContent = [groupContext?.instructions, options.context, prompt].filter(Boolean).join('\n\n');
       this.store.tx(() => {
         this.consumeQueuedStart(sessionId, options);
-        const userMessage = this.store.insertMessage({ sessionId, role: 'user', content: options.userMessage?.content ?? content, kind: options.userMessage?.kind ?? null, runId, contextRefs: options.contextRefs });
+        const userMessage = this.store.insertMessage({ sessionId, role: 'user', content: options.userMessage?.content ?? content, kind: options.userMessage?.kind ?? null, runId, contextRefs: options.contextRefs, clientRequest: options.clientRequest });
         this.store.nameSessionFromFirstRequest(sessionId, userMessage.content, userMessage.kind);
         if (options.attachmentIds?.length) throw conflict('Proxy sessions do not accept host-local attachment IDs.');
         this.store.insertRun({ id: runId, sessionId, userMessageId: userMessage.id, provider: session.provider, model: session.model, startedAt: nowIso() });
@@ -437,7 +440,7 @@ export class SessionRuntime {
     this.store.tx(() => {
       // First in the transaction: a lost race rolls back before any other write happens.
       this.consumeQueuedStart(sessionId, options);
-      const userMessage = this.store.insertMessage({ sessionId, role: 'user', content: options.userMessage?.content ?? content, kind: options.userMessage?.kind ?? null, runId: run.id, contextRefs: options.contextRefs });
+      const userMessage = this.store.insertMessage({ sessionId, role: 'user', content: options.userMessage?.content ?? content, kind: options.userMessage?.kind ?? null, runId: run.id, contextRefs: options.contextRefs, clientRequest: options.clientRequest });
       this.store.nameSessionFromFirstRequest(sessionId, userMessage.content, userMessage.kind);
       run.attachmentOwnerId ??= userMessage.id;
       if (options.attachmentIds?.length) {
@@ -1739,7 +1742,7 @@ export class SessionRuntime {
     const queued = queue.find((item) => item.dispatching && startable(item)) ?? queue.find(startable);
     if (!queued) return false;
     try {
-      this.start(sessionId, queued.content, { intent: queued.intent, excludeProjectMemory: queued.memory === 'exclude', attachmentIds: queued.attachmentIds, contextRefs: queued.contextRefs, deferContextResolution: true, resolveSkills: this.resolveQueuedSkills?.(session, queued.skills), queuedAttachmentOwnerId: queued.id, consumeQueuedMessageId: queued.id, origin: 'queue', ...queuedUserMessage(queued) });
+      this.start(sessionId, queued.content, { intent: queued.intent, excludeProjectMemory: queued.memory === 'exclude', attachmentIds: queued.attachmentIds, contextRefs: queued.contextRefs, deferContextResolution: true, resolveSkills: this.resolveQueuedSkills?.(session, queued.skills), queuedAttachmentOwnerId: queued.id, consumeQueuedMessageId: queued.id, origin: 'queue', clientRequest: queuedClientRequest(queued), ...queuedUserMessage(queued) });
       return true;
     } catch (error) {
       // The row is still queued unless the run consumed it, so a lost race (conflict) needs no report.

@@ -467,6 +467,15 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
     (db) => addColumn(db, 'sessions', 'auto_compaction_percent', "ALTER TABLE sessions ADD COLUMN auto_compaction_percent INTEGER CHECK (auto_compaction_percent IS NULL OR (typeof(auto_compaction_percent) = 'integer' AND auto_compaction_percent BETWEEN 1 AND 100))"),
     // Send now marks a queued prompt as dispatching before interrupting; the replacement run consumes the row atomically.
     (db) => addColumn(db, 'queued_messages', 'dispatch_requested_at', 'ALTER TABLE queued_messages ADD COLUMN dispatch_requested_at TEXT;'),
+    // Client request IDs make standalone sends idempotent. Nullable and additive: legacy and unkeyed sends are unchanged.
+    // The fingerprint lets a replay detect a reused ID carrying a different payload (messages lack intent and skills).
+    (db) => {
+      addColumn(db, 'messages', 'client_request_id', 'ALTER TABLE messages ADD COLUMN client_request_id TEXT;');
+      addColumn(db, 'messages', 'client_request_fingerprint', 'ALTER TABLE messages ADD COLUMN client_request_fingerprint TEXT;');
+      addColumn(db, 'queued_messages', 'client_request_id', 'ALTER TABLE queued_messages ADD COLUMN client_request_id TEXT;');
+      db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS messages_client_request ON messages(session_id, client_request_id) WHERE client_request_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS queued_messages_client_request ON queued_messages(session_id, client_request_id) WHERE client_request_id IS NOT NULL;`);
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
