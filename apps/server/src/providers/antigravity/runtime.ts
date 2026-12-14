@@ -28,22 +28,46 @@ async function verifyPair(path: string): Promise<AntigravityExecutable | null> {
   const companion = join(dirname(path), names().harness);
   return await executable(companion) ? { path, companion } : null;
 }
+function pathDirectories(env: NodeJS.ProcessEnv): string[] {
+  return (env.PATH ?? '').split(delimiter).filter((directory) => directory && isAbsolute(directory));
+}
+function cliCandidates(env: NodeJS.ProcessEnv, home: string): string[] {
+  const cliName = process.platform === 'win32' ? 'agy.exe' : 'agy';
+  const cliDirectory = process.platform === 'win32' ? join(home, 'AppData', 'Local', 'agy', 'bin') : join(home, '.local', 'bin');
+  return [...new Set([...pathDirectories(env).map((directory) => join(directory, cliName)), join(cliDirectory, cliName)])];
+}
+/** The agy CLI advertises the full authorized model catalog, including Claude models, unlike the pinned ACP runtime. */
+export async function findAntigravityCli(env: NodeJS.ProcessEnv = process.env, home = homedir()): Promise<AntigravityExecutable | null> {
+  for (const candidate of cliCandidates(env, home)) {
+    const pair = await verifyPair(candidate);
+    if (pair?.companion === null) return pair;
+  }
+  return null;
+}
+/** Settings → Install runtime writes this layout. It is a managed install, not an explicit user choice of executable. */
+function isManagedRuntimePath(path: string): boolean {
+  const parts = resolve(path).split(/[\\/]+/).filter(Boolean);
+  return parts.length >= 4 && parts.at(-1) === names().acp && /^\d+\.\d+\.\d+$/.test(parts.at(-2) ?? '')
+    && parts.at(-3) === 'antigravity' && parts.at(-4) === 'providers';
+}
 export async function resolveAntigravity(settings: AppSettings, env: NodeJS.ProcessEnv = process.env, home = homedir()): Promise<AntigravityResolve> {
   const override = settings.antigravityExecutable?.trim();
-  const directories = (env.PATH ?? '').split(delimiter).filter((directory) => directory && isAbsolute(directory));
+  const directories = pathDirectories(env);
+  const cli = await findAntigravityCli(env, home);
   if (override) {
     if (/[\x00-\x1f\x7f]/.test(override)) return { ok: false, reason: 'The configured Antigravity executable contains control characters.' };
     const expanded = expandHome(override, home);
-    const candidates = /[\\/]/.test(expanded) ? [resolve(expanded)] : directories.map((directory) => join(directory, expanded));
+    const absolute = /[\\/]/.test(expanded) ? resolve(expanded) : null;
+    // The managed 1.4.1 install used to become an override, hiding a newer agy CLI and its Claude models.
+    if (absolute && isManagedRuntimePath(absolute) && cli) return { ok: true, executable: cli };
+    const candidates = absolute ? [absolute] : directories.map((directory) => join(directory, expanded));
     for (const candidate of candidates) { const pair = await verifyPair(candidate); if (pair) return { ok: true, executable: pair }; }
     return { ok: false, reason: `The configured Antigravity executable is unavailable. Choose agy or the managed ACP executable with its ${names().harness} companion.` };
   }
-  const cliName = process.platform === 'win32' ? 'agy.exe' : 'agy';
-  const cliDirectory = process.platform === 'win32' ? join(home, 'AppData', 'Local', 'agy', 'bin') : join(home, '.local', 'bin');
+  if (cli) return { ok: true, executable: cli };
   const candidates = [
-    ...directories.flatMap((directory) => [join(directory, names().acp), join(directory, cliName)]),
+    ...directories.map((directory) => join(directory, names().acp)),
     join(home, '.local', 'bin', names().acp),
-    join(cliDirectory, cliName),
   ];
   for (const candidate of [...new Set(candidates)]) { const pair = await verifyPair(candidate); if (pair) return { ok: true, executable: pair }; }
   return { ok: false, reason: `Google Antigravity ACP is not installed or configured. Use Install runtime in Settings, or choose the official agy executable with ACP support.` };

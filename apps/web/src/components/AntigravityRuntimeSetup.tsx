@@ -4,6 +4,8 @@ import { api, errorMessage } from '../lib/api';
 import { Button, InlineError, Spinner } from './ui';
 
 const POLL_MS = 1_500;
+/** The server reports this instead of a pinned runtime version when it uses a detected agy CLI. */
+const CLI_RUNTIME_VERSION = 'agy CLI';
 const IDLE_AUTH: AntigravityAuthState = { state: 'idle', error: null };
 const AUTH_PHASES: readonly string[] = ['starting', 'waiting-for-browser', 'loading-models'];
 
@@ -218,6 +220,7 @@ export function AntigravityRuntimeSetup({ providerInfo, onProviderChanged }: { p
     : install?.state === 'installing' ? 'Installing'
       : install?.state === 'installed' ? 'Installed'
         : install?.state === 'error' ? 'Installation failed' : 'Checking runtime';
+  const cliRuntime = install?.version === CLI_RUNTIME_VERSION;
   const canSignIn = Boolean(providerInfo?.executable || install?.state === 'installed');
   const blocked = installBusy || authBusy || install?.state === 'installing' || auth.state === 'authenticating';
   const shownAuthError = canSignIn && auth.state === 'error' ? auth.error : null;
@@ -232,6 +235,7 @@ export function AntigravityRuntimeSetup({ providerInfo, onProviderChanged }: { p
     {install ? <>
       <p className="agy-runtime__meta"><strong>{stateLabel}</strong>{install.version ? ` · ${install.version}` : ''}</p>
       {install.executable ? <code className="agy-runtime__path">{install.executable}</code> : null}
+      {cliRuntime ? <p className="agy-runtime__meta" role="status">The installed agy CLI is used instead of the managed 1.4.1 runtime because it exposes the full authorized model catalog, including Claude models.</p> : null}
       {install.state === 'installed' && providerInfo?.reason ? <p className="agy-runtime__meta" role="status">Provider check: {providerInfo.reason}</p> : null}
       {install.error ? <p className="agy-runtime__error" role="alert">{install.error}</p> : null}
       {!install.supported ? <p className="agy-runtime__meta">Managed installation is not supported on this platform.</p> : null}

@@ -6,6 +6,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { crc32, createInflateRaw } from 'node:zlib';
 import type { AntigravityInstallState } from '@mingle/contracts';
+import { findAntigravityCli } from './providers/antigravity/runtime.ts';
 import { errorMessage, redactSecrets, truncate } from './util.ts';
 
 // Google's official ACP registry release, pinned locally rather than executing an install script.
@@ -23,6 +24,9 @@ const MAX_ARCHIVE_BYTES = 400 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 1536 * 1024 * 1024;
 interface InstallJob { running: boolean; error: string | null; controller: AbortController; settled?: Promise<void> }
 const jobs = new Map<string, InstallJob>();
+/** Reported instead of a pinned runtime version while an installed agy CLI supplies the full model catalog. */
+export const ANTIGRAVITY_CLI_VERSION = 'agy CLI';
+export interface AntigravityDetection { env?: NodeJS.ProcessEnv; home?: string }
 
 function release() { return RELEASES[`${process.platform}-${process.arch}`]; }
 export function antigravityRuntimeDirectory(dataDir: string): string { return join(dataDir, 'providers', 'antigravity', VERSION); }
@@ -43,8 +47,13 @@ async function installed(dataDir: string): Promise<boolean> {
   catch { return false; }
 }
 
-export async function antigravityInstallState(dataDir: string): Promise<AntigravityInstallState> {
+export async function antigravityInstallState(dataDir: string, detection: AntigravityDetection = {}): Promise<AntigravityInstallState> {
   const job = jobs.get(dataDir);
+  // A detected agy CLI is the preferred runtime: it advertises the full authorized catalog,
+  // including Claude models, so a managed 1.4.1 install must not replace or hide it.
+  const cli = await findAntigravityCli(detection.env, detection.home);
+  if (cli) return { supported: Boolean(release()), version: ANTIGRAVITY_CLI_VERSION,
+    state: job?.running ? 'installing' : 'installed', executable: cli.path, error: null };
   const exists = await installed(dataDir);
   return { supported: Boolean(release()), version: VERSION,
     state: job?.running ? 'installing' : exists ? 'installed' : job?.error ? 'error' : 'not-installed',
@@ -156,8 +165,9 @@ async function downloadAndInstall(dataDir: string, signal: AbortSignal): Promise
 }
 
 /** Explicit user action only. Returns immediately so Settings can poll bounded status requests. */
-export async function startAntigravityInstall(dataDir: string, onInstalled: (executable: string) => void): Promise<AntigravityInstallState> {
-  if (jobs.get(dataDir)?.running || !release()) return antigravityInstallState(dataDir);
+export async function startAntigravityInstall(dataDir: string, onInstalled: (executable: string) => void, detection: AntigravityDetection = {}): Promise<AntigravityInstallState> {
+  // Never download over an agy CLI that already provides the full catalog. Report it as the active runtime.
+  if (await findAntigravityCli(detection.env, detection.home) || jobs.get(dataDir)?.running || !release()) return antigravityInstallState(dataDir, detection);
   // Claim before the first await so simultaneous clicks cannot create competing installers.
   const job: InstallJob = { running: true, error: null, controller: new AbortController() };
   jobs.set(dataDir, job);
@@ -170,7 +180,7 @@ export async function startAntigravityInstall(dataDir: string, onInstalled: (exe
   }).catch((error) => {
     if (!job.controller.signal.aborted) job.error = truncate(redactSecrets(errorMessage(error)), 500);
   }).finally(() => { job.running = false; });
-  return antigravityInstallState(dataDir);
+  return antigravityInstallState(dataDir, detection);
 }
 
 export async function closeAntigravityInstall(dataDir: string): Promise<void> {
