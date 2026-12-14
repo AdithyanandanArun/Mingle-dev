@@ -14,6 +14,7 @@ import { listDirectory, readTextFile, searchFiles, writeTextFile } from './paths
 import type { ProviderService } from './provider-service.ts';
 import type { ProviderUpdateService } from './provider-update/service.ts';
 import type { SessionRuntime } from './runtime.ts';
+import { sendRequestFingerprint } from './store.ts';
 import type { Store } from './store.ts';
 import type { TaskService } from './tasks.ts';
 import type { HandoffService } from './handoffs.ts';
@@ -623,11 +624,12 @@ export function buildRouter(s: Services) {
   });
   add('POST', '/api/sessions/:id/messages', async (ctx) => {
     const id = param(ctx, 'id');
-    const { content, intent, memory, queueOnly, skills: selected, attachmentIds, contextRefs } = await ctx.body(SendMessageSchema);
+    const { content, intent, memory, queueOnly, skills: selected, attachmentIds, contextRefs, clientRequestId } = await ctx.body(SendMessageSchema);
     const session = s.store.getSession(id);
     if (!session) throw notFound('Session not found');
     const group = s.groups.forSession(id);
     if (group) {
+      if (clientRequestId) throw badRequest('Client request IDs are supported only for standalone sessions.');
       if (memory === 'exclude') throw badRequest('Project memory exclusion is available only for standalone sessions.');
       if (intent === 'plan') throw badRequest('Native read-only plan mode is not available for group-delivered turns. Open the member session to plan independently.');
       if (selected?.length) throw badRequest('Select skills in an independent session. Address provider actions directly to one group agent.');
@@ -635,20 +637,40 @@ export function buildRouter(s: Services) {
       if (!member) throw conflict('This agent is no longer in the group. Refresh the conversation.');
       return new Reply(202, await s.groups.send(group.group.id, { content, attachmentIds, contextRefs, ...(id === group.group.anchorSessionId ? {} : { recipients: [member.id] }) }));
     }
+    const skillIds = [...new Set(selected ?? [])];
+    // A client request ID makes the send idempotent: a replay acknowledges the stored send without creating anything.
+    const clientRequest = clientRequestId ? { id: clientRequestId, fingerprint: sendRequestFingerprint({ content, intent, memory, skills: skillIds, attachmentIds, contextRefs }) } : undefined;
+    const replay = (): Reply | undefined => {
+      if (!clientRequest) return undefined;
+      const existing = s.store.findSendReplay(id, clientRequest.id);
+      if (!existing) return undefined;
+      if (existing.fingerprint !== clientRequest.fingerprint) throw conflict('This request ID was already used for a different message.');
+      return existing.kind === 'queued' ? new Reply(202, { accepted: true, replayed: true, queued: existing.queued }) : new Reply(202, { accepted: true, replayed: true, messageId: existing.message.id });
+    };
+    const prior = replay();
+    if (prior) return prior;
     if ((s.runtime.canQueue(id) && session.status === 'running') || session.status === 'waiting') {
       if (session.status === 'waiting') throw conflict('A pending question or approval must be resolved before sending a message.');
       const attachments = s.attachments.validate({ kind: 'session', id }, attachmentIds ?? []);
       validateSessionAttachmentSupport(s, session, attachments, content);
-      if (!queueOnly && !attachments.length && !selected?.length && intent !== 'plan' && !memory && await s.runtime.steer(id, content)) return new Reply(202, { accepted: true, steered: true });
+      // Steering persists its message only after the provider accepts it, so a concurrent replay could not see it yet.
+      // A keyed send therefore queues instead: the queued row is durable and replayable.
+      if (!clientRequestId && !queueOnly && !attachments.length && !selected?.length && intent !== 'plan' && !memory && await s.runtime.steer(id, content)) return new Reply(202, { accepted: true, steered: true });
       const queuedId = `queued-${crypto.randomUUID()}`;
       let queued!: import('@mingle/contracts').QueuedMessage;
-      s.store.tx(() => {
-        if (attachmentIds?.length) s.attachments.claim({ kind: 'session', id }, attachmentIds, 'message', queuedId);
-        queued = s.store.enqueueMessage({ id: queuedId, sessionId:id, content, intent, ...(memory ? { memory } : {}), skills:[...new Set(selected ?? [])], attachmentIds:attachmentIds ?? [], contextRefs:contextRefs ?? [] });
-      });
+      try {
+        s.store.tx(() => {
+          if (attachmentIds?.length) s.attachments.claim({ kind: 'session', id }, attachmentIds, 'message', queuedId);
+          queued = s.store.enqueueMessage({ id: queuedId, sessionId:id, content, intent, ...(memory ? { memory } : {}), skills:skillIds, attachmentIds:attachmentIds ?? [], contextRefs:contextRefs ?? [], ...(clientRequestId ? { clientRequestId } : {}) });
+        });
+      } catch (error) {
+        // A concurrent duplicate won the unique (session, client request) index: acknowledge it as a replay.
+        const concurrent = replay();
+        if (concurrent) return concurrent;
+        throw error;
+      }
       return new Reply(202, { accepted:true, queued });
     }
-    const skillIds = [...new Set(selected ?? [])];
     if (intent === 'plan' && skillIds.length) throw badRequest('Native plan generation cannot run provider commands or skills. Send a regular planning prompt instead.');
     if (session.provider === 'claude' && skillIds.length > 1) throw badRequest('Claude supports one explicitly selected skill per message.');
     const resolveSkills = resolveSkillsFor(s, session, skillIds);
@@ -662,7 +684,12 @@ export function buildRouter(s: Services) {
       if (ref.kind === 'quote' && (ref.sourceGroupId || ref.sourceSessionId !== id)) throw badRequest('A quoted source must come from this session. Choose text from a message in this conversation.');
       if (ref.kind === 'file' && ref.sourceSessionId !== id) throw badRequest('A file reference must come from this session worktree. Choose the file again.');
     }
-    s.runtime.start(id, content, { intent, excludeProjectMemory: memory === 'exclude', attachmentIds, contextRefs, deferContextResolution: true, resolveSkills });
+    try { s.runtime.start(id, content, { intent, excludeProjectMemory: memory === 'exclude', attachmentIds, contextRefs, deferContextResolution: true, resolveSkills, clientRequest }); }
+    catch (error) {
+      const concurrent = replay();
+      if (concurrent) return concurrent;
+      throw error;
+    }
     return new Reply(202, { accepted: true });
   });
   add('GET', '/api/sessions/:id/workflow', (ctx) => {
