@@ -276,3 +276,15 @@ test('synthetic input tracking only covers matching input while dispatch is acti
   second();
   assert.equal(input.matches('pointer', 'down'), false);
 });
+
+test('dispose destroys the hidden parking window so it cannot keep the app alive', async () => {
+  const tabs = fakeTabElectron();
+  const host = createEmbeddedBrowserHost({ electron: tabs.electron, ws: { WebSocketServer: class { close() {} } } });
+  await host.ready;
+  host.park(new tabs.electron.WebContentsView());
+  const [parking] = tabs.windows;
+  assert.equal(parking.isDestroyed(), false);
+  await host.dispose();
+  assert.equal(parking.isDestroyed(), true);
+  assert.deepEqual(tabs.electron.BrowserWindow.getAllWindows(), []);
+});
