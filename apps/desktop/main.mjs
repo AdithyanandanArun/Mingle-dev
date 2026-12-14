@@ -15,6 +15,7 @@ import { createWindowDecorationPreference } from './window-decoration.mjs';
 import { registerWindowDecorationIpc } from './window-decoration-ipc.mjs';
 import { createDesktopAppUpdate } from './app-update.mjs';
 import { decideMainRendererRecovery } from './renderer-crash-policy.mjs';
+import { shutdownBackend } from './backend-shutdown.mjs';
 
 const root = app.isPackaged ? join(process.resourcesPath, 'workspace') : fileURLToPath(new URL('../../', import.meta.url));
 const serverRoot = join(root, 'apps/server');
@@ -95,8 +96,9 @@ ipcMain.handle('mingle.credential-store.state', event => {
 });
 ipcMain.handle('mingle.credential-store.restart', event => {
   if (!isLiveWindow(mainWindow) || event.sender !== uiContents(mainWindow) || !isWorkspaceFrame(event)) return false;
+  // quit (not exit) runs before-quit, so the backend shuts down before the relaunched copy starts.
   app.relaunch();
-  app.exit(0);
+  app.quit();
   return true;
 });
 
@@ -377,6 +379,9 @@ async function openWorkspace() {
   });
   attachWorkspaceUi(window, '#0a0a0a');
   mainWindow = window;
+  // The hidden embedded-browser parking window keeps the app alive, so window-all-closed never fires once the
+  // workspace is closed. Closing the workspace therefore quits the app on every platform, as window-all-closed already did.
+  window.once('closed', () => { if (!quitting) app.quit(); });
   configureWorkspaceWindow(window, new URL(url).origin);
   watchWorkspaceRenderer(window);
   await uiContents(window).loadURL(projectInvitationDispatcher.getStartupUrl());
@@ -465,18 +470,16 @@ else {
   app.on('will-quit', () => { void embeddedBrowserHost?.dispose(); });
   app.on('before-quit', event => {
     quitting = true;
-    if (backend && backend.exitCode === null) {
+    if (backend && backend.exitCode === null && backend.signalCode === null) {
       event.preventDefault();
       if (shutdownPending) return;
       shutdownPending = true;
       const child = backend;
-      const forceKill = setTimeout(() => { if (child.exitCode === null) child.kill('SIGKILL'); }, 38_000);
-      child.once('exit', () => {
-        clearTimeout(forceKill);
-        backend = undefined;
+      // Resolves once the backend has exited: it is asked over IPC (SIGTERM only as a fallback) and SIGKILLed after 38 s.
+      void shutdownBackend(child).then(() => {
+        if (backend === child) backend = undefined;
         app.quit();
       });
-      child.kill('SIGTERM');
     }
   });
 }
