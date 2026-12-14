@@ -307,9 +307,14 @@ describe('scoped session refresh', () => {
     expect(h.useMingle.getState().boot!.sessions.some((row) => row.id === 'a')).toBe(false);
     expect(h.useMingle.getState().boot!.messages.some((row) => row.content === 'late')).toBe(false);
 
-    // A full snapshot issued before the archive still lists it.
-    bootstrap.mockResolvedValue({ ...boot, version: 'stale-full' });
-    await h.useMingle.getState().refreshNow();
+    // A full snapshot issued before the archive still lists it, so it is filtered when it lands.
+    const staleFull = deferred<Bootstrap>();
+    bootstrap.mockReturnValueOnce(staleFull.promise);
+    const fullRefresh = h.useMingle.getState().refreshNow();
+    await vi.advanceTimersByTimeAsync(0);
+    h.useMingle.getState().applyArchivedSessions(['a']);
+    staleFull.resolve({ ...boot, version: 'stale-full' });
+    await fullRefresh;
     expect(h.useMingle.getState().boot!.sessions.some((row) => row.id === 'a')).toBe(false);
     // Once the server stops listing it, nothing is held back.
     bootstrap.mockResolvedValue({ ...boot, version: 'caught-up', sessions: boot.sessions.filter((row) => row.id !== 'a'), messages: boot.messages.filter((row) => row.sessionId !== 'a') });
