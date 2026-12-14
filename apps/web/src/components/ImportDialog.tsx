@@ -137,14 +137,8 @@ export function ImportDialog() {
     setImporting(true); setImportError(null);
     try {
       const result = await api.importConversation(provider, selected.id);
+      useMingle.getState().confirmSessionRestored(result.session.id);
       await useMingle.getState().refreshNow();
-      useMingle.setState((current) => current.boot ? ({
-        boot: {
-          ...current.boot,
-          projects: current.boot.projects.some((item) => item.id === result.project.id) ? current.boot.projects : [...current.boot.projects, result.project],
-          sessions: current.boot.sessions.some((item) => item.id === result.session.id) ? current.boot.sessions : [...current.boot.sessions, result.session],
-        },
-      }) : current);
       useMingle.getState().selectSession(result.session.id);
       close();
       useMingle.getState().toast('success', result.alreadyImported ? `Opened “${result.session.name}”` : `Imported “${result.session.name}”`);

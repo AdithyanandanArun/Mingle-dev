@@ -196,6 +196,8 @@ interface MingleState {
   applyGroup(snapshot: GroupSnapshot): void;
   /** Remove successfully archived records locally while the next bootstrap is pending. */
   applyArchivedSessions(sessionIds: string[], groupId?: string): void;
+  /** A same-id restore was confirmed by the server: responses requested from now on may show the session again. */
+  confirmSessionRestored(sessionId: string): void;
   selectTask(id: string | null): void;
   setCenterTab(key: string): void;
   setMapSelection(id: string | null): void;
@@ -275,17 +277,28 @@ export const useMingle = create<MingleState>((set, get) => {
   let lastBootstrapStartedAt = Number.NEGATIVE_INFINITY;
   let savedProjectId: string | null = null;
   let projectSave = Promise.resolve();
-  /** Sessions archived in this window, so a response issued before the archive cannot bring them back. */
-  const recentlyArchived = new Map<string, number>();
+  /**
+   * Workspace requests take an increasing number when they are issued. An archive records the number current at that
+   * moment, so a response is stale for an archived session only if its request was issued before the archive completed.
+   */
+  let requestSeq = 0;
+  /** Sessions archived in this window, keyed to the request number at archive time. */
+  const recentlyArchived = new Map<string, { mark: number; at: number }>();
+  /** Memory bound only: a tombstone normally ends at `confirmSessionRestored` or when a later request answers. */
   const ARCHIVE_TOMBSTONE_MS = 30_000;
-  const withoutRecentlyArchived = (next: Bootstrap): Bootstrap => {
+  /** Whether a response issued as request `issuedAt` predates an unconfirmed archive of `id`, so it must not show that session. */
+  const predatesArchive = (id: string, issuedAt: number): boolean => {
+    const tombstone = recentlyArchived.get(id);
+    if (!tombstone) return false;
+    if (Date.now() - tombstone.at > ARCHIVE_TOMBSTONE_MS) { recentlyArchived.delete(id); return false; }
+    return issuedAt < tombstone.mark;
+  };
+  const withoutRecentlyArchived = (next: Bootstrap, issuedAt: number): Bootstrap => {
     if (!recentlyArchived.size) return next;
-    const now = Date.now();
-    const present = new Set(next.sessions.map((session) => session.id));
-    for (const [id, at] of recentlyArchived) if (now - at > ARCHIVE_TOMBSTONE_MS || !present.has(id)) recentlyArchived.delete(id);
-    if (!recentlyArchived.size) return next;
-    const gone = (row: { sessionId: string }): boolean => recentlyArchived.has(row.sessionId);
-    return { ...next, sessions: next.sessions.filter((row) => !recentlyArchived.has(row.id)), messages: next.messages.filter((row) => !gone(row)),
+    const hidden = new Set([...recentlyArchived.keys()].filter((id) => predatesArchive(id, issuedAt)));
+    if (!hidden.size) return next;
+    const gone = (row: { sessionId: string }): boolean => hidden.has(row.sessionId);
+    return { ...next, sessions: next.sessions.filter((row) => !hidden.has(row.id)), messages: next.messages.filter((row) => !gone(row)),
       runs: next.runs.filter((row) => !gone(row)), toolCalls: next.toolCalls.filter((row) => !gone(row)),
       ...(next.queuedMessages ? { queuedMessages: next.queuedMessages.filter((row) => !gone(row)) } : {}) };
   };
@@ -344,7 +357,8 @@ export const useMingle = create<MingleState>((set, get) => {
   async function fullRefresh(): Promise<void> {
     lastBootstrapStartedAt = Date.now();
     try {
-      const next = withoutRecentlyArchived(await api.bootstrap());
+      const issuedAt = ++requestSeq;
+      const next = withoutRecentlyArchived(await api.bootstrap(), issuedAt);
       flushStreams();
       const s = get();
       // One structural pass against the previous server payload replaces serializing and comparing the whole body.
@@ -382,11 +396,13 @@ export const useMingle = create<MingleState>((set, get) => {
     if (!findById(get().boot!.sessions, id)) return 'discarded';
     if (!isScopedEligible(id)) return 'needs-full';
     lastBootstrapStartedAt = Date.now();
+    const issuedAt = ++requestSeq;
     const snapshot = validateSessionSnapshot(await api.sessionSnapshot(id), id);
     flushStreams();
     const s = get();
     // Archived or removed while the request was in flight: never bring it back. Became shared: only a full refresh is honest.
     if (!s.boot || !findById(s.boot.sessions, id)) return 'discarded';
+    if (predatesArchive(id, issuedAt)) return 'discarded';
     if (!isScopedEligible(id)) return 'needs-full';
     const server = applySessionSnapshot(lastServerBoot!, snapshot);
     if (!server) return 'needs-full';
@@ -820,7 +836,7 @@ export const useMingle = create<MingleState>((set, get) => {
     applyArchivedSessions(sessionIds, groupId) {
       flushStreams();
       const ids = new Set(sessionIds);
-      for (const id of ids) recentlyArchived.set(id, Date.now());
+      for (const id of ids) recentlyArchived.set(id, { mark: requestSeq + 1, at: Date.now() });
       const terminalSessionId = get().terminal.sessionId;
       if (terminalSessionId && ids.has(terminalSessionId)) get().stopTerminal();
       set((s) => {
@@ -843,6 +859,7 @@ export const useMingle = create<MingleState>((set, get) => {
         };
       });
     },
+    confirmSessionRestored(sessionId) { recentlyArchived.delete(sessionId); },
     async organizeSession(id, changes) {
       try {
         const updated = await api.updateSession(id, changes);
