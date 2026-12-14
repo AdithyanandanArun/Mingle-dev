@@ -74,6 +74,9 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const bootRuns = useMingle((s) => s.boot?.runs ?? EMPTY_RUNS);
   const sessionMessages = useMingle((s) => s.boot?.messages ?? EMPTY_MESSAGES);
   const sessionRuns = useMemo(() => bootRuns.filter((run) => run.sessionId === session.id), [bootRuns, session.id]);
+  const latestRun = useMemo(() => sessionRuns.reduce<import('@mingle/contracts').SessionRun | undefined>(
+    (latest, run) => !latest || run.startedAt >= latest.startedAt ? run : latest, undefined,
+  ), [sessionRuns]);
   const pendingApproval = useMingle((s) => s.boot?.approvals.find((item) => item.sessionId === session.id && item.status === 'pending'));
   const allQuestions = useMingle((s) => s.boot?.questions);
   const pendingQuestions = useMemo(() => (allQuestions ?? []).filter(item => item.sessionId === session.id && item.status === 'pending'), [allQuestions, session.id]);
@@ -90,6 +93,8 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   const compactController = useRef<{ controller: AbortController; targetSessionId: string; operationId: string } | null>(null);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
+  const [stopPending, setStopPending] = useState(false);
+  const stopPendingRef = useRef(false);
   const inferredIntent = inferComposerIntent(draft);
   const promptHistoryItems = useMemo(() => submittedPromptHistory(sessionMessages, session.id), [sessionMessages, session.id]);
   const recallPrompt = (prompt: string) => {
@@ -309,7 +314,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
           return;
         }
         if (action === 'new') await useMingle.getState().createSession();
-        if (action === 'stop') await api.interrupt(session.id);
+        if (action === 'stop') await stop();
         if (action === 'settings') useMingle.getState().openSettings();
         if (action === 'model') { focusComposerAfter = false; setModelOpenRequest((value) => value + 1); }
         if (action === 'effort' || action === 'tier') { focusComposerAfter = false; setAdvancedOpen(true); setReasoningOpenRequest((value) => value + 1); }
@@ -393,12 +398,19 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
   };
 
   const stop = async () => {
+    if (stopPendingRef.current) return;
+    stopPendingRef.current = true;
+    setStopPending(true);
+    setError(null);
     try {
       if (workflowRunning && workflow) await api.stopSessionWorkflow(session.id, workflow.version);
       else await api.interrupt(session.id);
-      void useMingle.getState().refreshNow();
+      await useMingle.getState().refreshNow();
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      stopPendingRef.current = false;
+      setStopPending(false);
     }
   };
 
@@ -612,7 +624,7 @@ export function Composer({ session, progressState, helperCount = 0 }: { session:
       </div> : null}
       <div className="composer-surface">
       <PendingQuestions questions={pendingQuestions} />
-      <SessionProgress session={session} workflow={workflow} state={progressState} helperCount={helperCount} onStop={stop} />
+      <SessionProgress session={session} workflow={workflow} state={progressState} helperCount={helperCount} onStop={stop} stopRun={latestRun} stopPending={stopPending} />
       <div className={cx('composer', blocker && 'is-blocked')}>
         <label htmlFor={`composer-${session.id}`} className="sr-only">Message {session.name}</label>
         <ContextReferenceChips refs={contextRefs} disabled={sending || updating} onRemove={(index) => useMingle.getState().setContextDraft(session.id, contextRefs.filter((_, i) => i !== index))} />

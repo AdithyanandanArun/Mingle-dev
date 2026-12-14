@@ -33,6 +33,7 @@
 .status-bar.is-expanded .status-bar__chevron { transform: rotate(180deg); }
 .status-bar__stop { flex: none; padding: 4px 7px; border: 0; border-radius: 5px; background: transparent; color: var(--fg-2); font: inherit; font-size: var(--text-xs, calc(12px * var(--font-scale))); cursor: pointer; }
 .status-bar__stop:hover { color: var(--fg-0); background: var(--bg-hover); }
+.status-bar__stop:disabled { color: var(--fg-3); background: transparent; cursor: default; }
 .status-bar__steps { display: grid; gap: 1px; max-height: 220px; overflow: auto; margin: 4px 0 0 7px; padding: 2px 8px 2px 10px; border-inline-start: 1px solid var(--line); list-style: none; animation: fade-up var(--motion-ui, 180ms) var(--ease-out, ease-out) both; }
 .status-bar__steps[hidden] { display: none; }
 .status-bar__step { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 5px; color: var(--fg-3); font-size: var(--text-xs, calc(12px * var(--font-scale))); }

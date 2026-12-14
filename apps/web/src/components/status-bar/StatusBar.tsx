@@ -36,7 +36,10 @@ function StepIcon({ status }: { status: StatusBarStepStatus }) {
   return <Circle size={13} aria-hidden="true" />;
 }
 
-export function StatusBar({ state, onStop, helperCount = 0, embedded = false }: { state: StatusBarState | null; onStop?: () => void | Promise<void>; helperCount?: number; embedded?: boolean }) {
+export function StatusBar({ state, onStop, stopLabel, stopDisabled = false, helperCount = 0, embedded = false }: {
+  state: StatusBarState | null; onStop?: () => void | Promise<void>; stopLabel?: string; stopDisabled?: boolean;
+  helperCount?: number; embedded?: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
   const checklistId = useId();
   if (!state && !embedded) return null;
@@ -70,9 +73,9 @@ export function StatusBar({ state, onStop, helperCount = 0, embedded = false }: 
           </span>
           <ChevronDown className="status-bar__chevron" size={14} aria-hidden="true" />
         </button> : <div className="status-bar__message">{message}</div>}
-        {state.running && onStop ? <button type="button" className="status-bar__stop" onClick={() => void onStop()}>Stop</button> : null}
+        {state.running && onStop ? <button type="button" className="status-bar__stop" disabled={stopDisabled} onClick={() => void onStop()}>{stopLabel ?? 'Stop'}</button> : null}
       </div>
-      {hasChecklist && expanded && state.secondary ? <p className="status-bar__secondary">{state.secondary}</p> : null}
+      {state.secondary && (!hasChecklist || expanded) ? <p className="status-bar__secondary">{state.secondary}</p> : null}
       {hasChecklist ? steps : null}
     </div>
   );
