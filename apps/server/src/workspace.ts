@@ -134,9 +134,13 @@ export class WorkspaceService {
       else if (effectiveIsolated) {
         branch = `mingle/${slugify(name)}-${id.slice(4, 12)}`;
         const target = path.join(this.dataDir, 'worktrees', project.id, id);
+        const baseRevision = info.head;
+        if (!baseRevision) throw conflict('This repository has no commits yet, so an isolated copy cannot be created.');
+        // Reserve before Git creates anything: a crash after `worktree add` must leave a record for startup recovery.
+        this.store.reserveWorktree({ sessionId: id, projectId: project.id, repoPath: project.path, worktreePath: target, branch, baseRevision });
         // An existing branch makes addWorktree throw 409 before anything is created, so nothing is rolled back for it.
-        const baseRevision = await addWorktree(project.path, target, branch);
-        created = { target, branch, baseRevision };
+        const createdRevision = await addWorktree(project.path, target, branch);
+        created = { target, branch, baseRevision: createdRevision };
         // A project that lives in a sub-directory of its repository keeps the same relative position in the worktree.
         worktreePath = info.prefix ? path.join(await fsp.realpath(target), ...info.prefix.split('/')) : await fsp.realpath(target);
         worktreeBaseRevision = (await repoInfo(worktreePath)).head;
@@ -144,6 +148,8 @@ export class WorkspaceService {
         branch = info.branch;
       }
       return this.store.tx(() => {
+        // The reservation and the session row appear and disappear together, so a committed session always owns its worktree.
+        this.store.deleteWorktreeReservation(id);
         const session = this.store.insertSession({ id, projectId: project.id, name, provider, model, effort, policy, serviceTier, isolated: effectiveIsolated, worktreePath, branch, parentSessionId: child.parentSessionId,
           nameSource: child.parentSessionId || input.name !== undefined ? 'manual' : 'automatic' });
         if (isolationNotice) session.isolationNotice = isolationNotice;
@@ -154,23 +160,28 @@ export class WorkspaceService {
         return session;
       });
     } catch (error) {
-      if (created) await this.discardCreatedWorktree(project.path, created);
+      // Keep a reservation whose cleanup failed so the next startup retries it.
+      if (created) { if (await this.discardCreatedWorktree(project.path, created)) this.store.deleteWorktreeReservation(id); }
+      else this.store.deleteWorktreeReservation(id);
       throw error;
     }
   }
 
   /**
    * Best-effort rollback of a worktree this request created. Failures are logged and never replace the original error,
-   * which the caller rethrows. Only the target path and branch of this request are touched.
+   * which the caller rethrows. Only the target path and branch of this request are touched. Returns whether nothing
+   * remains to clean.
    */
-  private async discardCreatedWorktree(repoPath: string, created: CreatedWorktree): Promise<void> {
+  private async discardCreatedWorktree(repoPath: string, created: CreatedWorktree): Promise<boolean> {
     try {
       await removeWorktreeAndBranch(repoPath, created.target, created.branch, {
         baseRevision: created.baseRevision,
         allowedRoot: path.join(this.dataDir, 'worktrees'),
       });
+      return true;
     } catch (cleanupError) {
       this.log('warn', `Could not remove worktree ${created.target} or branch ${created.branch} after session creation failed; remove them manually if they remain`, cleanupError);
+      return false;
     }
   }
 
@@ -232,4 +243,32 @@ export class WorkspaceService {
     if (!session || session.projectId !== project.id) throw notFound('Session not found in this project');
     return { project, root: session.worktreePath, session };
   }
+}
+
+/**
+ * Reconciles worktree reservations left by a crash. A reservation without a session provably never committed its
+ * session row, so its worktree and unchanged branch are removed with the same compare-and-delete guard used by the
+ * in-process rollback. Failures keep the reservation for the next startup; a reservation whose session exists is stale.
+ */
+export async function reconcileWorktreeReservations(store: Store, dataDir: string, log: Logger = consoleLog): Promise<{ removed: number; kept: number }> {
+  let removed = 0;
+  let kept = 0;
+  for (const reservation of store.listWorktreeReservations()) {
+    if (store.getSession(reservation.sessionId, true)) {
+      store.deleteWorktreeReservation(reservation.sessionId);
+      continue;
+    }
+    try {
+      await removeWorktreeAndBranch(reservation.repoPath, reservation.worktreePath, reservation.branch, {
+        baseRevision: reservation.baseRevision,
+        allowedRoot: path.join(dataDir, 'worktrees'),
+      });
+      store.deleteWorktreeReservation(reservation.sessionId);
+      removed++;
+    } catch (error) {
+      kept++;
+      log('warn', `Could not remove reserved worktree ${reservation.worktreePath} or branch ${reservation.branch}; retrying on the next start`, error);
+    }
+  }
+  return { removed, kept };
 }

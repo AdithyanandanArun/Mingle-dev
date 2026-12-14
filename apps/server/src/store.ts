@@ -54,6 +54,11 @@ export interface SessionResumeEntry {
 /** A starting resume entry is requeued at most this many times before it is skipped as a runaway claim. */
 export const RESUME_CLAIM_LIMIT = 3;
 
+/** Durable intent to create a session worktree, written before Git makes it and cleared with the session row. */
+export interface WorktreeReservation {
+  sessionId: string; projectId: string; repoPath: string; worktreePath: string; branch: string; baseRevision: string; createdAt: string;
+}
+
 const mapProject = (r: Row): Project => ({ id: r.id as string, name: r.name as string, path: r.path as string, createdAt: r.created_at as string, isExample: r.is_example === 1 });
 const mapSession = (r: Row): Session => ({
   id: r.id as string, projectId: r.project_id as string, name: r.name as string, provider: r.provider as Provider, model: r.model as string,
@@ -683,6 +688,21 @@ export class Store {
       };
       return { entry, outcome };
     });
+  }
+  /** Writes the durable worktree intent before Git creates the worktree or branch. */
+  reserveWorktree(input: Omit<WorktreeReservation, 'createdAt'>): void {
+    this.run(`INSERT OR REPLACE INTO worktree_reservations(session_id,project_id,repo_path,worktree_path,branch,base_revision,created_at)
+      VALUES(?,?,?,?,?,?,?)`, input.sessionId, input.projectId, input.repoPath, input.worktreePath, input.branch, input.baseRevision, nowIso());
+  }
+  deleteWorktreeReservation(sessionId: string): void {
+    this.run('DELETE FROM worktree_reservations WHERE session_id=?', sessionId);
+  }
+  listWorktreeReservations(): WorktreeReservation[] {
+    return this.all('SELECT * FROM worktree_reservations ORDER BY created_at, rowid').map((row) => ({
+      sessionId: row.session_id as string, projectId: row.project_id as string, repoPath: row.repo_path as string,
+      worktreePath: row.worktree_path as string, branch: row.branch as string, baseRevision: row.base_revision as string,
+      createdAt: row.created_at as string,
+    }));
   }
   isTeamProxySession(sessionId: string): boolean {
     return Boolean(this.get('SELECT 1 AS found FROM mingle_team_proxy_sessions WHERE session_id=?', sessionId));

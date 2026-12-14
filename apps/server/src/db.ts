@@ -482,6 +482,12 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
     // Migration 41 counts automatic resume claims. A row still in 'starting' at startup provably never inserted a run,
     // so it is requeued until this limit; attempts stays the legacy once-claimed flag.
     (db) => addColumn(db, 'session_resume_queue', 'claims', 'ALTER TABLE session_resume_queue ADD COLUMN claims INTEGER NOT NULL DEFAULT 0;'),
+    // Migration 42 durably reserves a worktree before Git creates it, so a crash between `worktree add` and the
+    // session insert can be reconciled at the next startup instead of leaking a worktree and branch.
+    `CREATE TABLE IF NOT EXISTS worktree_reservations (
+       session_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, repo_path TEXT NOT NULL,
+       worktree_path TEXT NOT NULL, branch TEXT NOT NULL, base_revision TEXT NOT NULL, created_at TEXT NOT NULL
+     );`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

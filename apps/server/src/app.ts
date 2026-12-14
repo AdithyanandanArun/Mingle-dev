@@ -19,7 +19,7 @@ import { TaskService } from './tasks.ts';
 import { TerminalManager, type TerminalOptions } from './terminal.ts';
 import type { Logger, ProviderRuntime } from './types.ts';
 import { HttpError, errorMessage } from './util.ts';
-import { WorkspaceService } from './workspace.ts';
+import { reconcileWorktreeReservations, WorkspaceService } from './workspace.ts';
 import { resolveRunConfig } from './session-config.ts';
 import { ImportService } from './imports.ts';
 import { DirectoryService } from './directories.ts';
@@ -430,6 +430,8 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
     config, store, server, runtime, groups, terminals, hub, providers, providerUpdates, workflows, browser, intelligence, repository, attachments, recovery, distributed, projectCollaboration, teamChat, teamOrchestration,
     initialize() {
       initialized ??= (async () => {
+        // A reservation with no session row means the previous process died between worktree creation and the insert.
+        await reconcileWorktreeReservations(store, config.dataDir, log);
         if (options.exampleWorkspace === true) await seedExampleWorkspace(store, config.dataDir, log);
         else {
           // Retire starter data from older versions without deleting its files or history.
