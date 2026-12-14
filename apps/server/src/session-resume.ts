@@ -98,7 +98,8 @@ export class SessionResumeService {
           return this.finishSkipped(entry, 'interrupted-plan-was-not-approved');
         }
         this.store.updateSessionPlan({ ...plan, status: 'approved', executionRunId: null, updatedAt: new Date().toISOString() });
-        const result = await this.runtime.executePlan(plan.id);
+        // The run transaction marks the resume entry 'resumed'; a plan that starts no run stays claimed for the skip below.
+        const result = await this.runtime.executePlan(plan.id, { resumeEntryRunId: entry.runId });
         resumedRunId = result.runId;
         if (!resumedRunId) return this.finishSkipped(entry, 'plan-execution-not-started');
       } else {
@@ -108,9 +109,10 @@ export class SessionResumeService {
           userMessage: { content: CONTINUATION_PROMPT, kind: 'remote-recovery' },
           ...(entry.taskId && this.store.getTask(entry.taskId) ? { taskId: entry.taskId } : {}),
           ...(context ? { context } : {}),
+          // Atomic with the run insert: a crash before this commit leaves the entry claimed for startup recovery.
+          resumeEntryRunId: entry.runId,
         });
       }
-      this.store.finishSessionResume(entry.runId, { resumedRunId });
       this.store.recordEvent({
         projectId: session.projectId, sessionId: session.id, type: 'session.run.resumed',
         summary: `Run resumed after restart: ${session.name}`,

@@ -156,6 +156,8 @@ export interface StartOptions {
   consumeQueuedMessageId?: string;
   /** Client request identity stored on the user message this run starts, so a replay resolves to it. */
   clientRequest?: ClientRequest;
+  /** Automatic resume entry this run fulfils; it is marked resumed in the same transaction that inserts the run. */
+  resumeEntryRunId?: string;
   invocation?: NativeInvocation; context?: string; contextRefs?: Message['contextRefs']; deferContextResolution?: boolean; excludeProjectMemory?: boolean;
   resolveSkills?: () => Promise<ProviderSkill[]>; intent?: 'normal' | 'plan'; executionPlanId?: string;
   /** Device-owned team delivery: bypass local group context and use its encrypted Team MCP proxy. */
@@ -260,6 +262,14 @@ export class SessionRuntime {
   private consumeQueuedStart(sessionId:string,options:StartOptions): void {
     if(!options.consumeQueuedMessageId) return;
     if(this.store.consumeQueuedMessage(sessionId,options.consumeQueuedMessageId)!==1) throw conflict('This queued message was already started or changed.');
+  }
+  /**
+   * Fulfils an automatic resume claim in the run transaction. A claim that is no longer 'starting' conflicts, rolling
+   * back the run, so at most one run can ever own one interrupted request.
+   */
+  private requireResumeEntryStarted(options:StartOptions,runId:string): void {
+    if(!options.resumeEntryRunId) return;
+    if(this.store.markSessionResumeStarted(options.resumeEntryRunId,runId)!==1) throw conflict('This automatic resume claim changed before its run could start.');
   }
   private shutdownStartedAt: number | null = null;
   private readonly active = new Map<string, ActiveRun>();
@@ -409,6 +419,7 @@ export class SessionRuntime {
         this.store.nameSessionFromFirstRequest(sessionId, userMessage.content, userMessage.kind);
         if (options.attachmentIds?.length) throw conflict('Proxy sessions do not accept host-local attachment IDs.');
         this.store.insertRun({ id: runId, sessionId, userMessageId: userMessage.id, provider: session.provider, model: session.model, startedAt: nowIso() });
+        this.requireResumeEntryStarted(options, runId);
         this.store.updateSession(sessionId, { status: 'running', error: null });
         if (options.taskId) {
           const task = this.store.getTask(options.taskId);
@@ -453,6 +464,7 @@ export class SessionRuntime {
         else this.attachmentService.claim({ kind: 'session', id: sessionId }, options.attachmentIds, 'message', userMessage.id);
       }
       this.store.insertRun({ id: run.id, sessionId, userMessageId: userMessage.id, provider: session.provider, model: session.model, startedAt: run.startedAt });
+      this.requireResumeEntryStarted(options, run.id);
       if (run.excludeProjectMemory) this.store.setRunMemoryExcluded(run.id);
       if (options.executionPlanId) {
         const current = this.store.getSessionPlan(options.executionPlanId);
@@ -520,7 +532,7 @@ export class SessionRuntime {
     return updated;
   }
 
-  async executePlan(planId: string): Promise<{ accepted: true; runId: string | null; deliveryId?: string; plan: SessionPlan }> {
+  async executePlan(planId: string, options: { resumeEntryRunId?: string } = {}): Promise<{ accepted: true; runId: string | null; deliveryId?: string; plan: SessionPlan }> {
     const plan = this.store.getSessionPlan(planId);
     if (!plan) throw notFound('Plan not found');
     if (plan.status !== 'approved' || plan.approvedRevision !== plan.revision) throw conflict('Approve the current plan revision before executing it.');
@@ -551,6 +563,7 @@ export class SessionRuntime {
     const runId = this.start(session.id, prompt, {
       executionPlanId: plan.id, userMessage: { content: prompt, kind: 'plan-execution' },
       attachmentOwnerKind: 'message', attachmentOwnerId: sourceMessage.id, contextRefs: sourceMessage.contextRefs, context,
+      ...(options.resumeEntryRunId ? { resumeEntryRunId: options.resumeEntryRunId } : {}),
     });
     const executing = this.store.getSessionPlan(plan.id);
     if (!executing) throw conflict('Plan execution started, but its plan record is unavailable. Refresh the conversation.');

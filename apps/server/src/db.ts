@@ -479,6 +479,9 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
     // Group sends store the fingerprint of their payload so a reused clientMessageId with different content is rejected.
     // Rows written before this migration have none and are compared by content only.
     (db) => addColumn(db, 'group_messages', 'client_message_fingerprint', 'ALTER TABLE group_messages ADD COLUMN client_message_fingerprint TEXT;'),
+    // Migration 41 counts automatic resume claims. A row still in 'starting' at startup provably never inserted a run,
+    // so it is requeued until this limit; attempts stays the legacy once-claimed flag.
+    (db) => addColumn(db, 'session_resume_queue', 'claims', 'ALTER TABLE session_resume_queue ADD COLUMN claims INTEGER NOT NULL DEFAULT 0;'),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

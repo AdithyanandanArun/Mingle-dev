@@ -181,10 +181,13 @@ export function createApplication(options: ApplicationOptions): MingleApplicatio
   const recovery = new RecoveryService(store);
   const account = new AccountService(config.dataDir, options.env ?? process.env, () => store.touch());
   const setupLifecycle = new AbortController();
-  for (const entry of store.abandonStartingSessionResumes()) {
+  for (const { entry, outcome } of store.recoverStartingSessionResumes()) {
+    // A 'starting' row that outlived its process never inserted a run, so retry it until the claim limit is reached.
+    const requeued = outcome === 'requeued';
     store.recordEvent({ projectId: store.getSession(entry.sessionId, true)?.projectId ?? null, sessionId: entry.sessionId,
-      type: 'session.run.resume-skipped', summary: 'Automatic resume skipped (resume-process-restarted)',
-      payload: { interruptedRunId: entry.runId, reason: 'resume-process-restarted' } });
+      type: requeued ? 'session.run.resume-requeued' : 'session.run.resume-skipped',
+      summary: requeued ? 'Automatic resume requeued after restart' : 'Automatic resume skipped (resume-claim-limit)',
+      payload: { interruptedRunId: entry.runId, reason: requeued ? 'resume-process-restarted' : 'resume-claim-limit', claims: entry.claims } });
   }
   recoverInterruptedState(store, log, recovery);
 

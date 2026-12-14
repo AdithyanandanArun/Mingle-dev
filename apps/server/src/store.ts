@@ -47,9 +47,12 @@ export interface NewTask { id?: string; projectId: string; title: string; descri
 export type ChangeListener = (event: WorkspaceEvent | undefined, sessionId?: string) => void;
 
 export interface SessionResumeEntry {
-  runId: string; sessionId: string; reason: string; createdAt: string; attempts: number;
+  runId: string; sessionId: string; reason: string; createdAt: string; attempts: number; claims: number;
   state: 'queued' | 'starting' | 'resumed' | 'skipped'; taskId: string | null; resumedRunId: string | null; skippedReason: string | null;
 }
+
+/** A starting resume entry is requeued at most this many times before it is skipped as a runaway claim. */
+export const RESUME_CLAIM_LIMIT = 3;
 
 const mapProject = (r: Row): Project => ({ id: r.id as string, name: r.name as string, path: r.path as string, createdAt: r.created_at as string, isExample: r.is_example === 1 });
 const mapSession = (r: Row): Session => ({
@@ -635,25 +638,51 @@ export class Store {
       VALUES(?,?,?,?,0,'queued',?)`, input.runId, input.sessionId, input.reason, nowIso(), input.taskId ?? null);
   }
   queuedSessionResumes(): SessionResumeEntry[] {
-    return this.all("SELECT * FROM session_resume_queue WHERE state = 'queued' AND attempts = 0 ORDER BY created_at, rowid").map((row) => ({
+    // Requeued rows keep their legacy attempts=1 flag, so selection depends only on the durable state.
+    return this.all("SELECT * FROM session_resume_queue WHERE state = 'queued' ORDER BY created_at, rowid").map((row) => ({
       runId: row.run_id as string, sessionId: row.session_id as string, reason: row.reason as string, createdAt: row.created_at as string,
-      attempts: row.attempts as number, state: row.state as SessionResumeEntry['state'], taskId: (row.task_id as string | null) ?? null,
+      attempts: row.attempts as number, claims: (row.claims as number | null) ?? 0, state: row.state as SessionResumeEntry['state'], taskId: (row.task_id as string | null) ?? null,
       resumedRunId: (row.resumed_run_id as string | null) ?? null, skippedReason: (row.skipped_reason as string | null) ?? null,
     }));
   }
   claimSessionResume(runId: string): boolean {
-    return Number(this.db.prepare("UPDATE session_resume_queue SET state='starting',attempts=1 WHERE run_id=? AND state='queued' AND attempts=0").run(runId).changes) === 1;
+    return Number(this.db.prepare("UPDATE session_resume_queue SET state='starting',attempts=1,claims=claims+1 WHERE run_id=? AND state='queued'").run(runId).changes) === 1;
+  }
+  /**
+   * Marks the interrupted resume as resumed inside the run-insert transaction. Returns the changed row count so the
+   * caller can roll the whole run back when the claim was not in the expected 'starting' state.
+   */
+  markSessionResumeStarted(runId: string, resumedRunId: string): number {
+    return Number(this.db.prepare("UPDATE session_resume_queue SET state='resumed',resumed_run_id=?,skipped_reason=NULL WHERE run_id=? AND state='starting'").run(resumedRunId, runId).changes);
   }
   finishSessionResume(runId: string, outcome: { resumedRunId: string } | { skippedReason: string }): void {
-    if ('resumedRunId' in outcome) this.run("UPDATE session_resume_queue SET state='resumed',resumed_run_id=?,skipped_reason=NULL WHERE run_id=? AND state='starting'", outcome.resumedRunId, runId);
-    else this.run("UPDATE session_resume_queue SET state='skipped',skipped_reason=? WHERE run_id=? AND state IN ('queued','starting')", outcome.skippedReason, runId);
+    if ('resumedRunId' in outcome) {
+      // The runtime writes the resumed outcome atomically with the run row; this remains for callers outside that path.
+      this.run("UPDATE session_resume_queue SET state='resumed',resumed_run_id=?,skipped_reason=NULL WHERE run_id=? AND state='starting'", outcome.resumedRunId, runId);
+    } else {
+      // A row already marked 'resumed' is never downgraded: the run it names already exists.
+      this.run("UPDATE session_resume_queue SET state='skipped',skipped_reason=? WHERE run_id=? AND state IN ('queued','starting')", outcome.skippedReason, runId);
+    }
   }
-  abandonStartingSessionResumes(): SessionResumeEntry[] {
+  /**
+   * Resolves entries left in 'starting' by a process that stopped before its run-insert transaction committed. Such a
+   * row provably never inserted a run, so it can be retried; a row claimed too often is skipped instead.
+   */
+  recoverStartingSessionResumes(): Array<{ entry: SessionResumeEntry; outcome: 'requeued' | 'claim-limit' }> {
     const rows = this.all("SELECT * FROM session_resume_queue WHERE state='starting'");
-    for (const row of rows) this.run("UPDATE session_resume_queue SET state='skipped',skipped_reason='resume-process-restarted' WHERE run_id=? AND state='starting'", row.run_id as string);
-    return rows.map((row) => ({ runId: row.run_id as string, sessionId: row.session_id as string, reason: row.reason as string,
-      createdAt: row.created_at as string, attempts: row.attempts as number, state: 'skipped', taskId: (row.task_id as string | null) ?? null,
-      resumedRunId: (row.resumed_run_id as string | null) ?? null, skippedReason: 'resume-process-restarted' }));
+    return rows.map((row) => {
+      const runId = row.run_id as string;
+      const claims = (row.claims as number | null) ?? 0;
+      const outcome = claims >= RESUME_CLAIM_LIMIT ? 'claim-limit' as const : 'requeued' as const;
+      if (outcome === 'claim-limit') this.run("UPDATE session_resume_queue SET state='skipped',skipped_reason='resume-claim-limit' WHERE run_id=? AND state='starting'", runId);
+      else this.run("UPDATE session_resume_queue SET state='queued' WHERE run_id=? AND state='starting'", runId);
+      const entry: SessionResumeEntry = {
+        runId, sessionId: row.session_id as string, reason: row.reason as string, createdAt: row.created_at as string,
+        attempts: row.attempts as number, claims, state: outcome === 'claim-limit' ? 'skipped' : 'queued', taskId: (row.task_id as string | null) ?? null,
+        resumedRunId: (row.resumed_run_id as string | null) ?? null, skippedReason: outcome === 'claim-limit' ? 'resume-claim-limit' : null,
+      };
+      return { entry, outcome };
+    });
   }
   isTeamProxySession(sessionId: string): boolean {
     return Boolean(this.get('SELECT 1 AS found FROM mingle_team_proxy_sessions WHERE session_id=?', sessionId));
