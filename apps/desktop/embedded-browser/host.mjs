@@ -25,6 +25,11 @@ export function cdpCookieToElectron(cookie) {
 const sessionPattern = /^[A-Za-z0-9_-]{1,80}$/;
 const wsPathPattern = /^\/devtools\/browser\/[A-Za-z0-9-]{8,80}$/;
 
+/** True for Electron's ERR_ABORTED (-3) loadURL rejection, which leaves the view itself usable. */
+export function isAbortedNavigation(error) {
+  return error?.code === 'ERR_ABORTED' || /^ERR_ABORTED \(-3\)/.test(String(error?.message ?? ''));
+}
+
 /** Size background tabs render at while nobody is looking at them. */
 const PARKED_BOUNDS = { x: 0, y: 0, width: 1920, height: 1200 };
 
@@ -182,11 +187,36 @@ export function createEmbeddedBrowserHost({ electron, ws, log = () => undefined,
     ses.on('will-download', (_event, item) => item.cancel());
     ses.setUserAgent(stripUserAgent(ses.getUserAgent()));
     const state = { id, partition, ses, views: new Map(), events: new Set(), relay: null, ws: null, path, wsUrl: `ws://127.0.0.1:${port}${path}`, presentedView: null, presentedTargetId: null, presentedWindow: null, nativePointerHeld: false };
+    /**
+     * Releases everything a failed tab creation acquired: the registration, the debugger attachment, the parking
+     * attachment and the WebContents itself. Callers only reach this for failures that make the view unusable.
+     */
+    const discardFailedView = (view, opened) => {
+      const { item } = opened;
+      if (item) {
+        if (state.views.get(item.targetId) === item) state.views.delete(item.targetId);
+        state.relay?.onViewClosed(item);
+      }
+      if (opened.attached) { try { view.webContents.debugger.detach(); } catch {} }
+      for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) { try { window.contentView.removeChildView(view); } catch {} }
+      view.parentWindow = null;
+      try { view.webContents.close(); } catch {}
+    };
     const createView = async url => {
       const view = new electron.WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, backgroundThrottling: false, preload: fileURLToPath(new URL('./guest-preload.cjs', import.meta.url)) } });
+      const opened = { attached: false, item: null };
+      try {
+        return await openView(view, url, opened);
+      } catch (error) {
+        discardFailedView(view, opened);
+        throw error;
+      }
+    };
+    const openView = async (view, url, opened) => {
       view.webContents.setBackgroundThrottling(false);
       park(view);
       view.webContents.debugger.attach('1.3');
+      opened.attached = true;
       const info = await view.webContents.debugger.sendCommand('Target.getTargetInfo');
       const syntheticInput = createSyntheticInputTracker();
       const item = { targetId: info.targetInfo.targetId, url: () => view.webContents.getURL(), title: () => view.webContents.getTitle(), debugger: view.webContents.debugger, webContentsView: view,
@@ -207,6 +237,7 @@ export function createEmbeddedBrowserHost({ electron, ws, log = () => undefined,
       view.webContents.on('blur', () => {
         if (state.presentedView === view) releaseNativePointer(state);
       });
+      opened.item = item;
       state.views.set(item.targetId, item);
       view.webContents.setWindowOpenHandler(({ url: target, features }) => {
         let parsed; try { parsed = new URL(target); } catch { return { action: 'deny' }; }
@@ -217,7 +248,14 @@ export function createEmbeddedBrowserHost({ electron, ws, log = () => undefined,
         void state.relay?.createViewFromOpen(target); return { action: 'deny' };
       });
       view.webContents.on('destroyed', () => { state.views.delete(item.targetId); state.relay?.onViewClosed(item); });
-      await view.webContents.loadURL(url);
+      try {
+        await view.webContents.loadURL(url);
+      } catch (error) {
+        // Electron rejects with ERR_ABORTED (-3) when a navigation is superseded, for example by a redirect. The view
+        // is still a valid tab in that case, so keep it. Any other rejection means the tab never loaded: the caller
+        // discards the view.
+        if (!isAbortedNavigation(error)) throw error;
+      }
       view.webContents.startPainting?.();
       view.webContents.invalidate?.();
       return item;
