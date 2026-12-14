@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createApplication, type ApplicationOptions, type MingleApplication } from './app.ts';
 import * as providers from './providers/index.ts';
 import { beginProcessShutdown } from './runtime.ts';
+import { stopWhenParentRequests } from './process-shutdown.ts';
 
 export { createApplication, buildServer, type ApplicationOptions, type MingleApplication } from './app.ts';
 export { resolveConfig, SOURCE_ROOT, type ServerConfig } from './config.ts';
@@ -31,6 +32,9 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => stop('SIGINT'));
   process.on('SIGTERM', () => stop('SIGTERM'));
   process.on('SIGHUP', () => stop('SIGHUP'));
+  // The desktop asks over IPC on every platform (SIGTERM is a forced kill on Windows). A closed channel means the
+  // desktop is gone, so stop rather than run on unsupervised.
+  stopWhenParentRequests(process, stop);
   process.on('unhandledRejection', (reason) => console.error('[mingle] unhandled rejection', reason));
   process.on('uncaughtException', (error) => { console.error('[mingle] uncaught exception', error); stop('uncaughtException'); });
 }
