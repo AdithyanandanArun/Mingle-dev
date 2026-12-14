@@ -226,22 +226,26 @@ export const api = {
   sessionMessages: (id: string, params: { limit?: number; before?: string }, signal?: AbortSignal) =>
     json<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages${q(params)}`, 'GET', undefined, signal),
   deleteSession: (id: string) => json<{ ok: boolean; notices?: string[] }>(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE'),
-  sendMessage: async (id: string, content: string, skills?: string[], attachmentIds?: string[], contextRefs?: MessageContextRef[], intent: 'normal' | 'plan' = 'normal', memory?: 'exclude') => {
+  sendMessage: async (id: string, content: string, skills?: string[], attachmentIds?: string[], contextRefs?: MessageContextRef[], intent: 'normal' | 'plan' = 'normal', memory?: 'exclude', clientRequestId = crypto.randomUUID().replace(/-/g, '')) => {
     const message: Message = {
       id: `optimistic:${crypto.randomUUID()}`, sessionId: id, role: 'user', content, createdAt: new Date().toISOString(),
+      clientRequestId,
       ...(contextRefs?.length ? { contextRefs } : {}),
     };
     dispatchLocalEvent('mingle:optimistic-session-message', { message });
     try {
-      return await json<{ accepted: boolean }>(`/api/sessions/${encodeURIComponent(id)}/messages`, 'POST', {
-        content, intent, ...(memory ? { memory } : {}), ...(skills?.length ? { skills } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}), ...(contextRefs?.length ? { contextRefs } : {}),
+      return await json<{ accepted: boolean; messageId?: string; queued?: import('@mingle/contracts').QueuedMessage; steered?: boolean; replayed?: boolean }>(`/api/sessions/${encodeURIComponent(id)}/messages`, 'POST', {
+        content, intent, clientRequestId, ...(memory ? { memory } : {}), ...(skills?.length ? { skills } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}), ...(contextRefs?.length ? { contextRefs } : {}),
       });
     } catch (error) {
       dispatchLocalEvent('mingle:optimistic-session-remove', { messageId: message.id });
       throw error;
     }
   },
-  queueMessage: (id:string,input:{content:string;intent:'normal'|'plan';memory?:'exclude';queueOnly?:boolean;skills?:string[];attachmentIds?:string[];contextRefs?:MessageContextRef[]}) => json<{accepted:boolean;queued?:import('@mingle/contracts').QueuedMessage;steered?:boolean}>(`/api/sessions/${encodeURIComponent(id)}/messages`,'POST',input),
+  queueMessage: (id:string,input:{content:string;intent:'normal'|'plan';memory?:'exclude';queueOnly?:boolean;skills?:string[];attachmentIds?:string[];contextRefs?:MessageContextRef[];clientRequestId?:string}) => {
+    const clientRequestId = input.clientRequestId ?? crypto.randomUUID().replace(/-/g, '');
+    return json<{accepted:boolean;queued?:import('@mingle/contracts').QueuedMessage;steered?:boolean;replayed?:boolean;messageId?:string}>(`/api/sessions/${encodeURIComponent(id)}/messages`,'POST', { ...input, clientRequestId });
+  },
   removeQueuedMessage: (id:string,messageId:string) => json<{ok:boolean}>(`/api/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(messageId)}`,'DELETE'),
   editQueuedMessage: (id:string,messageId:string,content:string,expectedContent?:string) => json<import('@mingle/contracts').QueuedMessage>(`/api/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(messageId)}`,'PATCH',{content,...(expectedContent === undefined ? {} : {expectedContent})}),
   sendQueuedNow: (id:string,messageId:string) => json<{accepted:boolean}>(`/api/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(messageId)}/send-now`,'POST',{}),

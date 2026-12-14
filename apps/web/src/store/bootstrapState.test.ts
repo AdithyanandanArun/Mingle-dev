@@ -178,6 +178,25 @@ describe('pendingOptimisticMessages', () => {
     expect(pendingOptimisticMessages([bad], [message(1, { role: 'user', content: 'x' })])).toEqual([bad]);
   });
 
+  it('reconciles identical-text optimistic messages one-to-one by clientRequestId', () => {
+    const first = optimistic('a', 'same', at, { clientRequestId: 'req-a' });
+    const second = optimistic('b', 'same', at, { clientRequestId: 'req-b' });
+    const saved = [
+      message(1, { role: 'user', content: 'same', clientRequestId: 'req-b' }),
+      message(2, { role: 'user', content: 'same', clientRequestId: 'req-a' }),
+    ];
+    expect(pendingOptimisticMessages([first, second], saved)).toEqual([]);
+  });
+
+  it('does not satisfy a keyed optimistic message by text when the saved id differs or is missing', () => {
+    const keyed = optimistic('a', 'same', at, { clientRequestId: 'req-a' });
+    const saved = [
+      message(1, { role: 'user', content: 'same', clientRequestId: 'req-other' }),
+      message(2, { role: 'user', content: 'same' }),
+    ];
+    expect(pendingOptimisticMessages([keyed], saved)).toEqual([keyed]);
+  });
+
   it('reads each saved message once per refresh no matter how many are pending', () => {
     let reads = 0;
     const saved = Array.from({ length: 300 }, (_, index) => {

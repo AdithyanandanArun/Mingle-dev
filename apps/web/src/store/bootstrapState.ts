@@ -149,28 +149,44 @@ const optimisticPrefix = 'optimistic:';
 export const isOptimisticMessage = (message: Pick<Message, 'id'>): boolean => message.id.startsWith(optimisticPrefix);
 
 /**
- * Optimistic user messages the server snapshot has not caught up with. A saved user message in the same session with
- * the same text created within ten seconds satisfies every matching optimistic duplicate. One pass over the snapshot.
+ * Optimistic user messages the server snapshot has not caught up with. A keyed optimistic message is satisfied only by
+ * a saved user message with the same clientRequestId; the legacy text + 10 s heuristic applies only to messages without
+ * one. One pass over the snapshot.
  */
 export function pendingOptimisticMessages(current: readonly Message[] | undefined, saved: readonly Message[]): Message[] {
   const optimistic = current?.filter(isOptimisticMessage) ?? [];
   if (!optimistic.length) return optimistic;
+  const byKey = new Map<string, Message[]>();
   const bySession = new Map<string, { message: Message; createdAt: number }[]>();
   for (const message of optimistic) {
-    const list = bySession.get(message.sessionId) ?? [];
-    list.push({ message, createdAt: Date.parse(message.createdAt) });
-    bySession.set(message.sessionId, list);
+    if (message.clientRequestId) {
+      const key = `${message.sessionId}\0${message.clientRequestId}`;
+      const list = byKey.get(key) ?? [];
+      list.push(message);
+      byKey.set(key, list);
+    } else {
+      const list = bySession.get(message.sessionId) ?? [];
+      list.push({ message, createdAt: Date.parse(message.createdAt) });
+      bySession.set(message.sessionId, list);
+    }
   }
   const satisfied = new Set<Message>();
   for (const row of saved) {
     if (row.role !== 'user') continue;
-    const candidates = bySession.get(row.sessionId);
-    if (!candidates) continue;
-    let savedAt: number | undefined;
-    for (const candidate of candidates) {
-      if (satisfied.has(candidate.message) || candidate.message.content !== row.content) continue;
-      savedAt ??= Date.parse(row.createdAt);
-      if (Math.abs(savedAt - candidate.createdAt) < 10_000) satisfied.add(candidate.message);
+    if (row.clientRequestId && byKey.size) {
+      const matches = byKey.get(`${row.sessionId}\0${row.clientRequestId}`);
+      if (matches) for (const message of matches) satisfied.add(message);
+    }
+    if (bySession.size) {
+      const candidates = bySession.get(row.sessionId);
+      if (candidates) {
+        let savedAt: number | undefined;
+        for (const candidate of candidates) {
+          if (satisfied.has(candidate.message) || candidate.message.content !== row.content) continue;
+          savedAt ??= Date.parse(row.createdAt);
+          if (Math.abs(savedAt - candidate.createdAt) < 10_000) satisfied.add(candidate.message);
+        }
+      }
     }
     if (satisfied.size === optimistic.length) break;
   }
