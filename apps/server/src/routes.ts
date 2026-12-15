@@ -657,6 +657,10 @@ export function buildRouter(s: Services) {
     const deliver = async (): Promise<Reply> => {
       const prior = replay();
       if (prior) return prior;
+      for (const ref of contextRefs ?? []) {
+        if (ref.kind === 'quote' && (ref.sourceGroupId || ref.sourceSessionId !== id)) throw badRequest('A quoted source must come from this session. Choose text from a message in this conversation.');
+        if (ref.kind === 'file' && ref.sourceSessionId !== id) throw badRequest('A file reference must come from this session worktree. Choose the file again.');
+      }
       // A finished run may still hold the session while its provider exits; queue instead of starting a second writer.
       if ((s.runtime.canQueue(id) && session.status === 'running') || session.status === 'waiting' || s.runtime.isCleanupPending(id)) {
         if (session.status === 'waiting') throw conflict('A pending question or approval must be resolved before sending a message.');
@@ -691,10 +695,6 @@ export function buildRouter(s: Services) {
       if (!latest) throw notFound('Session not found');
       if (s.groups.forSession(id)) throw conflict('This session joined a group while loading skills. Send through its group conversation.');
       if (latest.provider !== session.provider || latest.model !== session.model || latest.worktreePath !== session.worktreePath) throw conflict('Session settings changed while loading skills. Send the message again.');
-      for (const ref of contextRefs ?? []) {
-        if (ref.kind === 'quote' && (ref.sourceGroupId || ref.sourceSessionId !== id)) throw badRequest('A quoted source must come from this session. Choose text from a message in this conversation.');
-        if (ref.kind === 'file' && ref.sourceSessionId !== id) throw badRequest('A file reference must come from this session worktree. Choose the file again.');
-      }
       try { s.runtime.start(id, content, { intent, excludeProjectMemory: memory === 'exclude', attachmentIds, contextRefs, deferContextResolution: true, resolveSkills, clientRequest }); }
       catch (error) {
         const concurrent = replay();
