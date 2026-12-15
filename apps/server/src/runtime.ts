@@ -353,19 +353,30 @@ export class SessionRuntime {
   canQueue(sessionId:string): boolean { const run=this.active.get(sessionId); return Boolean(run && !run.cleanupPending && !run.closed); }
   /** True while a finished run's provider is still exiting; the session lock stays held until it releases. */
   isCleanupPending(sessionId: string): boolean { return this.active.get(sessionId)?.cleanupPending === true; }
-  isSteerable(sessionId: string): boolean { const run=this.active.get(sessionId); return Boolean(run && run.providerPhase && !run.closed && !run.cleanupPending && run.provider==='codex' && run.adapter?.steer && run.adapter.isSteerable?.()); }
-  /** `kind` is server-owned provenance for the stored user-side record; internal results are never shown as ordinary chat. */
-  /**
-   * Steers the active native turn. A client request identity is stored on the steered message so a replay resolves to it.
-   * Only a provider refusal returns false (the caller may queue instead); a failed write after acceptance must not, or the
-   * same content would reach the provider twice.
-   */
-  async steer(sessionId: string, content: string, kind: string = 'steered', clientRequest?: ClientRequest): Promise<boolean> {
-    const run=this.active.get(sessionId);
-    if (!run || !run.providerPhase || run.closed || run.cleanupPending || run.provider!=='codex' || !run.adapter?.steer || !run.adapter.isSteerable?.()) return false;
-    try { await run.adapter.steer(content); }
+  private steerableRun(sessionId: string): ActiveRun | undefined {
+    const run = this.active.get(sessionId);
+    if (run?.provider === 'codex' && run.providerPhase && !run.closed && !run.cleanupPending
+      && !run.controller.signal.aborted && !run.stopRequestedAt
+      && run.adapter?.steer && run.adapter.isSteerable?.()) return run;
+    return undefined;
+  }
+
+  isSteerable(sessionId: string): boolean { return Boolean(this.steerableRun(sessionId)); }
+
+  /** Persists the original user message after the provider acknowledges native steering. */
+  async steer(sessionId: string, content: string, kind = 'steered', clientRequest?: ClientRequest, contextRefs?: Message['contextRefs']): Promise<boolean> {
+    const run = this.steerableRun(sessionId);
+    const session = this.store.getSession(sessionId);
+    if (!run || !session) return false;
+    let prompt = content;
+    if (contextRefs?.length) {
+      const context = await buildMessageContext(contextRefs, session.worktreePath, (_sessionId, messageId) => this.store.getMessage(messageId));
+      if (context) prompt = [content, context].join('\n\n');
+      if (this.steerableRun(sessionId) !== run || this.store.getSession(sessionId)?.status !== 'running') return false;
+    }
+    try { await run.adapter!.steer!(prompt); }
     catch { return false; }
-    this.store.insertMessage({sessionId,role:'user',content,kind,...(clientRequest ? {clientRequest} : {})});
+    this.store.insertMessage({ sessionId, role: 'user', content, kind, contextRefs, clientRequest });
     return true;
   }
   /** A cleanup lock can outlive provider execution; it must not keep tool authority alive. */

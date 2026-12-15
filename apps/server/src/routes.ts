@@ -667,7 +667,7 @@ export function buildRouter(s: Services) {
         const attachments = s.attachments.validate({ kind: 'session', id }, attachmentIds ?? []);
         validateSessionAttachmentSupport(s, session, attachments, content);
         // A keyed steer stores its request identity on the steered message; the in-flight guard below keeps a duplicate from steering twice.
-        if (!queueOnly && !attachments.length && !selected?.length && intent !== 'plan' && !memory && await s.runtime.steer(id, content, 'steered', clientRequest)) {
+        if (!queueOnly && !attachments.length && !selected?.length && intent !== 'plan' && !memory && await s.runtime.steer(id, content, 'steered', clientRequest, contextRefs)) {
           const steered = clientRequest ? s.store.findSendReplay(id, clientRequest.id) : undefined;
           return new Reply(202, { accepted: true, steered: true, ...(steered?.kind === 'message' ? { messageId: steered.message.id } : {}) });
         }
