@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -203,6 +203,55 @@ describe('client request acknowledgments and keyed steering', () => {
     expect(userMessagesWith(t, 'focus on tests')).toHaveLength(1);
     expect(queueOf(t)).toHaveLength(0);
     turnGate.resolve();
+  });
+
+  it('preserves selected file and quote context on a native steer', async () => {
+    const t = await boot();
+    const { steers, steerGate, turnGate } = await runningCodexTurn(t);
+    try {
+      const session = t.app.store.getSession(sid)!;
+      writeFileSync(join(session.worktreePath, 'steering-notes.txt'), 'Selected file contents');
+      const source = t.app.store.insertMessage({ sessionId: sid, role: 'assistant', content: 'Earlier assistant answer' });
+      const contextRefs = [
+        { kind: 'file', sourceSessionId: sid, path: 'steering-notes.txt' },
+        { kind: 'quote', sourceSessionId: sid, sourceMessageId: source.id, excerpt: source.content },
+      ];
+      steerGate.resolve();
+      const rejected = await send(t, {
+        content: 'reject unrelated context',
+        contextRefs: [{ ...contextRefs[0], sourceSessionId: 'another-session' }],
+      });
+      expect(rejected.status).toBe(400);
+      expect(steers).toHaveLength(0);
+      const sent = await send(t, { content: 'use these references', contextRefs });
+      expect(sent.json).toMatchObject({ accepted: true, steered: true });
+      expect(steers).toHaveLength(1);
+      expect(steers[0]).toContain('Selected file contents');
+      expect(steers[0]).toContain(source.content);
+      expect(userMessagesWith(t, 'use these references')[0]).toMatchObject({ contextRefs, kind: 'steered' });
+    } finally {
+      turnGate.resolve();
+    }
+  });
+
+  it('dispatches the fallback when the turn ends before steering is declined', async () => {
+    const t = await boot();
+    const { steers, steerGate, turnGate } = await runningCodexTurn(t);
+    const sending = send(t, { content: 'continue after the turn', clientRequestId: 'req-steer-race' });
+    try {
+      await waitFor(() => steers.length === 1);
+      turnGate.resolve();
+      await waitFor(() => !t.app.runtime.isActive(sid));
+      steerGate.reject(new Error('Turn already ended'));
+      expect((await sending).status).toBe(202);
+      await waitFor(() => t.fake.runs.length === 2);
+      expect(queueOf(t)).toHaveLength(0);
+      expect(userMessagesWith(t, 'continue after the turn')).toHaveLength(1);
+    } finally {
+      turnGate.resolve();
+      steerGate.reject(new Error('Test finished'));
+      await sending;
+    }
   });
 
   it('steers the provider exactly once when concurrent duplicates of a keyed steer arrive together', async () => {

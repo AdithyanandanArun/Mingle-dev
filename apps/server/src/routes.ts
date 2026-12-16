@@ -684,6 +684,8 @@ export function buildRouter(s: Services) {
           if (concurrent) return concurrent;
           throw error;
         }
+        // Native steering can decline after the turn has already passed its queue-drain point.
+        s.runtime.drainQueued(id);
         return new Reply(202, { accepted:true, queued });
       }
       if (intent === 'plan' && skillIds.length) throw badRequest('Native plan generation cannot run provider commands or skills. Send a regular planning prompt instead.');
