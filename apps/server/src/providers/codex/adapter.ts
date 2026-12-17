@@ -118,7 +118,8 @@ class CodexRun {
   private readonly stderr = new TextTail();
   private readonly usage = new CodexUsageTracker();
   private readonly turnDone = deferred<void>();
-  private readonly setupAborted = deferred<never>();
+  private readonly activeTools = new Map<string, Deferred<void>>();
+  private readonly aborted = deferred<never>();
   private conn!: JsonRpcConnection;
   private child!: ChildLike;
   private threadId: string | null = null;
@@ -153,10 +154,24 @@ class CodexRun {
   }
 
   async steer(text: string): Promise<void> {
-    if (this.phase !== 'turn' || !this.threadId || !this.turnId) throw new ProviderError('Codex has no active turn to steer.', { code: 'not_running' });
+    const inactive = () => new ProviderError('Codex has no active turn to steer.', { code: 'not_running' });
+    if (!this.isSteerable()) throw inactive();
+    const tools = [...this.activeTools.values()];
+    if (tools.length) {
+      // Wait for the calls that were in flight when the message arrived.
+      const completed = await Promise.race([
+        Promise.all(tools.map((tool) => tool.promise)).then(() => true),
+        this.turnDone.promise.then(() => false),
+        this.aborted.promise,
+      ]);
+      if (!completed || !this.isSteerable()) throw inactive();
+    }
     await this.conn.request('turn/steer', { threadId: this.threadId, input: [{ type: 'text', text, text_elements: [] }], expectedTurnId: this.turnId }, this.ctx.timeouts.turnStartMs);
   }
-  isSteerable(): boolean { return this.phase === 'turn' && Boolean(this.threadId && this.turnId); }
+
+  isSteerable(): boolean {
+    return this.phase === 'turn' && !this.abortRequested && !this.violation && Boolean(this.threadId && this.turnId);
+  }
 
   private info(message: string): void {
     if (this.warned.has(message)) return;
@@ -228,15 +243,12 @@ class CodexRun {
   /** During setup, an abort tears everything down immediately. */
   private guard<T>(step: Promise<T>): Promise<T> {
     if (this.options.signal.aborted) return Promise.reject(abortError());
-    return Promise.race([step, this.setupAborted.promise]);
+    return Promise.race([step, this.aborted.promise]);
   }
 
   private handleAbort(): void {
     this.abortRequested = true;
-    if (this.phase === 'setup') {
-      this.setupAborted.reject(abortError());
-      return;
-    }
+    this.aborted.reject(abortError());
     if (this.phase === 'turn') this.stopTurn();
     else if (this.phase === 'compact') this.turnDone.reject(abortError('Compaction interrupted'));
   }
@@ -589,7 +601,16 @@ class CodexRun {
       return;
     }
     const activity = itemToolActivity(item, phase);
-    if (activity) this.emit({ type: 'tool.activity', activity });
+    if (activity) {
+      if (id && this.phase === 'turn' && (turnId === null || this.turnId === null || turnId === this.turnId)) {
+        if (phase === 'started' && !this.activeTools.has(id)) this.activeTools.set(id, deferred<void>());
+        if (phase === 'completed') {
+          this.activeTools.get(id)?.resolve();
+          this.activeTools.delete(id);
+        }
+      }
+      this.emit({ type: 'tool.activity', activity });
+    }
   }
 
   private confirmCompaction(): void {
