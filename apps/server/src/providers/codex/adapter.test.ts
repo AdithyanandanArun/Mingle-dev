@@ -324,6 +324,48 @@ describe('codex adapter', () => {
     release(); await running;
   });
 
+  it('waits for overlapping tools and ignores a completion from another turn', async () => {
+    const run = makeRun();
+    const { child, adapter } = setup(server((message, process) => {
+      if (message.method === 'turn/steer') process.reply(message, {});
+    }));
+    const running = adapter.run(run.options);
+    await waitFor(() => adapter.isSteerable!());
+    const item = (id: string) => ({ id, type: 'commandExecution', command: 'pwd' });
+    const notify = (method: string, id: string, turnId = 'turn_1') =>
+      child.notify(method, { threadId: 'thr_1', turnId, item: item(id) });
+    notify('item/started', 'one');
+    await waitFor(() => run.events.some((event) => event.type === 'tool.activity'));
+    const steering = adapter.steer!('Check the result');
+    notify('item/started', 'two');
+    notify('item/completed', 'two', 'older_turn');
+    notify('item/completed', 'one');
+    await waitFor(() => run.events.filter((event) => event.type === 'tool.activity').length === 4);
+    expect(child.requestsFor('turn/steer')).toHaveLength(0);
+    notify('item/completed', 'two');
+    await steering;
+    expect(child.requestsFor('turn/steer')).toHaveLength(1);
+    child.notify('turn/completed', completed());
+    await running;
+  });
+
+  it('declines deferred steering when the turn ends with an unfinished tool', async () => {
+    const run = makeRun();
+    const { child, adapter } = setup(server(() => {}));
+    const running = adapter.run(run.options);
+    await waitFor(() => adapter.isSteerable!());
+    child.notify('item/started', {
+      threadId: 'thr_1', turnId: 'turn_1',
+      item: { id: 'tool', type: 'commandExecution', command: 'pwd' },
+    });
+    await waitFor(() => run.events.some((event) => event.type === 'tool.activity'));
+    const steering = expect(adapter.steer!('Check the result')).rejects.toMatchObject({ code: 'not_running' });
+    child.notify('turn/completed', completed());
+    await steering;
+    await running;
+    expect(child.requestsFor('turn/steer')).toHaveLength(0);
+  });
+
   it('stops the run instead of accepting a service-side model substitution', async () => {
     const run = makeRun();
     const { child, adapter } = setup(server((m, c) => {

@@ -156,9 +156,9 @@ class CodexRun {
   async steer(text: string): Promise<void> {
     const inactive = () => new ProviderError('Codex has no active turn to steer.', { code: 'not_running' });
     if (!this.isSteerable()) throw inactive();
-    const tools = [...this.activeTools.values()];
-    if (tools.length) {
-      // Wait for the calls that were in flight when the message arrived.
+    // Another parallel call can start before the current calls finish.
+    while (this.activeTools.size) {
+      const tools = [...this.activeTools.values()];
       const completed = await Promise.race([
         Promise.all(tools.map((tool) => tool.promise)).then(() => true),
         this.turnDone.promise.then(() => false),
