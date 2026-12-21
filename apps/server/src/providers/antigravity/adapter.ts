@@ -15,10 +15,15 @@ export interface AntigravityAdapterDeps { env?: NodeJS.ProcessEnv; spawn?: Antig
 const TEAM = new Set(['team_members', 'team_inbox', 'team_assign', 'team_message', 'team_artifact', 'team_status']);
 const SESSION_TIMEOUT = 90_000;
 const PROMPT_TIMEOUT = 24 * 60 * 60_000;
+/** agy settles the superseded prompt almost immediately. Silence past this bound is not a rejection, so it never re-queues the text. */
+const STEER_ACK_TIMEOUT = 15_000;
+/** agy reports some turn-ending internal errors as reply text while still answering `end_turn`. */
+const EXECUTOR_ERROR = /^\s*⚠\s*agent executor error:\s*([\s\S]*)$/;
 const text = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined;
 const json = (value: unknown, max = 20_000): string => { try { return truncate(typeof value === 'string' ? value : JSON.stringify(value) ?? '', max); } catch { return ''; } };
 
 export function createAntigravityAdapter(deps: AntigravityAdapterDeps = {}): AgentAdapter {
+  let activeRun: AntigravityRun | null = null;
   return { async run(options) {
     markNotDispatched(options);
     if (options.signal.aborted) throw abortError();
@@ -28,8 +33,13 @@ export function createAntigravityAdapter(deps: AntigravityAdapterDeps = {}): Age
     const env = deps.env ?? process.env;
     const resolved = await resolveAntigravity(options.settings, env);
     if (!resolved.ok) throw new ProviderError(resolved.reason, { code: 'executable_unavailable' });
-    await new AntigravityRun(options, env, resolved.executable.path, resolved.executable.companion, deps).execute();
-  }, async compact({ session }): Promise<ContextCompactionResult> {
+    const run = new AntigravityRun(options, env, resolved.executable.path, resolved.executable.companion, deps);
+    activeRun = run;
+    try { await run.execute(); } finally { if (activeRun === run) activeRun = null; }
+  }, async steer(content) {
+    if (!activeRun) throw new ProviderError('Antigravity has no active turn to steer.', { code: 'not_running' });
+    await activeRun.steer(content);
+  }, isSteerable: () => activeRun?.isSteerable() ?? false, async compact({ session }): Promise<ContextCompactionResult> {
     const startedAt = new Date().toISOString();
     const message = session.providerSessionId
       ? 'Antigravity ACP does not expose a client-requested native compaction operation. Mingle will not treat a generic prompt or session update as compaction.'
@@ -56,6 +66,10 @@ class AntigravityRun {
   private rejectInterrupted!: (error: Error) => void;
   private readonly interrupted = new Promise<never>((_resolve, reject) => { this.rejectInterrupted = reject; });
   private violation: Error | null = null;
+  /** The newest prompt owns the turn: steering supersedes the earlier request, which then settles early. */
+  private turn: Promise<unknown> | null = null;
+  private pendingPermissions = 0;
+  private executorError: string | null = null;
   private readonly onAbort = () => { this.cancelNative(); this.rejectInterrupted(abortError()); };
 
   constructor(private readonly options: RunOptions, private readonly env: NodeJS.ProcessEnv, private readonly executable: string, private readonly companion: string | null, private readonly deps: AntigravityAdapterDeps) {
@@ -126,14 +140,23 @@ class AntigravityRun {
       if (this.signal.aborted) throw abortError();
       this.phase = 'prompt';
       markDispatched(this.options);
-      const response: unknown = await this.race(conn.request('session/prompt', { sessionId: this.sessionId, prompt }, PROMPT_TIMEOUT));
+      this.turn = this.prompt(prompt);
+      let response: unknown;
+      for (;;) {
+        const turn: Promise<unknown> = this.turn;
+        response = await this.race(turn);
+        if (this.turn === turn) break;
+      }
+      // Leave the steerable phase before anything else can add a prompt to a finished turn.
+      this.phase = 'done';
       if (this.violation) throw this.violation;
       if (this.signal.aborted) throw abortError();
       const reason = object(response).stopReason;
       if (reason === 'cancelled') throw new ProviderError('Antigravity canceled the turn without a Mingle interruption.', { code: 'turn_interrupted' });
       if (reason === 'max_tokens' || reason === 'max_turn_requests') throw new ProviderError(`Antigravity stopped at its ${reason === 'max_tokens' ? 'token' : 'turn'} limit. Partial output was retained.`, { code: 'turn_limit', outcomeKnown: true });
       if (reason === 'refusal') throw new ProviderError('Antigravity refused to continue this turn. Review its reply, then rephrase or choose another model.', { code: 'refusal', outcomeKnown: true });
-      if (reason !== 'end_turn' && reason !== 'refusal') throw new ProviderError('Antigravity returned an unrecognized completion state.', { code: 'protocol_error' });
+      if (reason !== 'end_turn') throw new ProviderError('Antigravity returned an unrecognized completion state.', { code: 'protocol_error' });
+      if (this.executorError !== null) throw new ProviderError(`Antigravity could not finish this turn: ${this.executorError || 'the agent executor failed.'}`, { code: 'turn_failed', outcomeKnown: true });
     } catch (error) {
       if (this.violation) throw this.violation;
       if (this.options.signal.aborted) throw abortError();
@@ -143,6 +166,41 @@ class AntigravityRun {
       this.options.signal.removeEventListener('abort', this.onAbort);
       if (this.runtime) { this.remember(); await closeAntigravity(this.runtime); }
     }
+  }
+
+  private prompt(prompt: unknown): Promise<unknown> {
+    const request = this.runtime!.conn.request('session/prompt', { sessionId: this.sessionId, prompt }, PROMPT_TIMEOUT);
+    request.catch(() => undefined); // A superseded request can settle after nobody is waiting for it.
+    return request;
+  }
+
+  /** Only the agy CLI documents steering. An open permission request must be answered before its turn changes. */
+  isSteerable(): boolean {
+    return this.companion === null && this.phase === 'prompt' && !this.signal.aborted && !this.violation && this.turn !== null && this.pendingPermissions === 0;
+  }
+
+  /**
+   * agy steers a running turn when it receives another prompt: the earlier request settles and the same turn continues
+   * under the new one. Resolves once agy accepted the text; rejects only when it was not delivered.
+   */
+  async steer(content: string): Promise<void> {
+    if (!this.isSteerable()) throw new ProviderError('Antigravity has no active turn to steer.', { code: 'not_running' });
+    const previous = this.turn!;
+    const next = this.prompt([{ type: 'text', text: content }]);
+    this.turn = next;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        previous.catch(() => undefined),
+        next,
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, STEER_ACK_TIMEOUT); timer.unref(); }),
+        this.interrupted,
+      ]);
+    } catch (error) {
+      // The original turn is still running, so a rejected steer must not end the run.
+      if (this.turn === next) this.turn = previous;
+      throw error;
+    } finally { clearTimeout(timer); }
   }
 
   private remember(): void {
@@ -222,8 +280,10 @@ class AntigravityRun {
     const trustedMemory = this.options.memoryMcp && mcp.server === 'mingle_memory' && ['mingle_memory_remember', 'mingle_memory_search', 'mingle_memory_update', 'mingle_memory_retire'].includes(String(mcp.tool));
     let approved = Boolean(trustedTeam || trustedBrowser || trustedProgress || trustedSubagent || trustedMemory);
     if (!approved) {
+      this.pendingPermissions++;
       try { approved = await Promise.race([this.options.requestApproval({ tool: truncate(text(call.title) ?? 'Antigravity tool', 200), description: truncate(text(call.title) ?? 'Antigravity requested tool permission', 1000), input: object(call.rawInput) }), this.interrupted.catch(() => false)]); }
       catch { approved = false; }
+      finally { this.pendingPermissions--; }
     }
     if (this.signal.aborted) return cancelled;
     // Never grant a durable native Allow Always rule, and never invent tool completion from an approval decision.
@@ -237,8 +297,8 @@ class AntigravityRun {
     const kind = update.sessionUpdate;
     if (kind === 'available_commands_update' && Array.isArray(update.availableCommands)) { this.commands = update.availableCommands.slice(0, 100); return; }
     if (this.phase !== 'prompt' || this.signal.aborted) return; // In particular, suppress native load-session replay.
-    if (kind === 'agent_message_chunk' && object(update.content).type === 'text' && typeof object(update.content).text === 'string') this.emit({ type: 'text', text: String(object(update.content).text) });
-    else if (kind === 'tool_call' || kind === 'tool_call_update') this.tool(update);
+    if (kind === 'agent_message_chunk' && object(update.content).type === 'text' && typeof object(update.content).text === 'string') this.reply(String(object(update.content).text));
+    else if (kind === 'tool_call' || kind === 'tool_call_update') { this.recovered(); this.tool(update); }
     else if (kind === 'plan') {
       const steps = nativePlanSteps(update.entries, 'content');
       if (steps) {
@@ -258,6 +318,19 @@ class AntigravityRun {
       const context = acpContextUsage(update);
       if (context) this.emit({ type: 'context.usage', ...context, estimated: false, source: 'antigravity' });
     }
+  }
+
+  private reply(content: string): void {
+    const failure = EXECUTOR_ERROR.exec(content);
+    if (failure) { this.recovered(); this.executorError = truncate(safeAntigravityText(failure[1]!.trim()), 1000); return; }
+    if (content.trim()) this.recovered();
+    this.emit({ type: 'text', text: content });
+  }
+  /** Work after a reported executor error means the turn went on; keep the error visible without failing the run. */
+  private recovered(): void {
+    if (this.executorError === null) return;
+    this.info(`Antigravity reported an error and continued: ${this.executorError}`);
+    this.executorError = null;
   }
 
   private tool(update: Record<string, unknown>): void {

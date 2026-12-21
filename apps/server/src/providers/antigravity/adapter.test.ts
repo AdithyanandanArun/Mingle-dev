@@ -23,9 +23,19 @@ interface Scenario {
   permission?: boolean;
   /** Mingle's requestApproval decision for gated calls. */
   approve?: boolean;
+  /** Run as the agy CLI, which carries no harness companion and supports steering. */
+  cli?: boolean;
+  /** Takes over prompt handling; index counts prompts from zero. */
+  onPrompt?: (message: Json, child: FakeChild, index: number) => void;
 }
 
-async function fakeRuntime(directory: string): Promise<string> {
+async function fakeRuntime(directory: string, cli = false): Promise<string> {
+  if (cli) {
+    const path = join(directory, 'agy');
+    await writeFile(path, `#!${process.execPath}\n`, { mode: 0o700 });
+    await chmod(path, 0o700);
+    return path;
+  }
   const executable = join(directory, 'agy_acp_server.par');
   const companion = join(directory, 'localharness_external');
   const script = `#!${process.execPath}\n`;
@@ -46,12 +56,13 @@ const permissionRequest = {
   ],
 };
 
-function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false }: Scenario): NonNullable<FakeChildOptions['onMessage']> {
+function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false, cli = false, onPrompt }: Scenario): NonNullable<FakeChildOptions['onMessage']> {
   let configOptions: Record<string, unknown>[] = [
     { id: 'model', category: 'model', currentValue: 'gemini-3.8-flash', options: [{ value: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }] },
     { id: 'mode', category: 'mode', currentValue: 'default', options: modes.map((value) => ({ value })) },
   ];
   let promptId: number | string | undefined;
+  let prompts = 0;
   return (message: Json, child: FakeChild) => {
     // Responses to server requests carry no method; the prompt completes only once the permission answer is written.
     if (message.method === undefined) {
@@ -60,7 +71,7 @@ function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false
     }
     switch (message.method) {
       case 'initialize':
-        child.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: { name: 'antigravity-acp', version: '1.4.1' }, agentCapabilities: { mcpCapabilities: { http } } } });
+        child.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: cli ? { name: 'Antigravity ACP Server', version: '1.6.3' } : { name: 'antigravity-acp', version: '1.4.1' }, agentCapabilities: { mcpCapabilities: { http } } } });
         break;
       case 'session/new':
         child.send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'agy-session-1', configOptions } });
@@ -71,6 +82,7 @@ function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false
         break;
       case 'session/prompt':
         promptId = message.id;
+        if (onPrompt) { onPrompt(message, child, prompts++); break; }
         if (permission) child.send({ jsonrpc: '2.0', id: PERMISSION_ID, method: 'session/request_permission', params: permissionRequest });
         else child.send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
         break;
@@ -83,7 +95,7 @@ function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false
 async function antigravityHarness(scenario: Scenario = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'mingle-antigravity-adapter-test-'));
   boxes.push(directory);
-  const executable = await fakeRuntime(directory);
+  const executable = await fakeRuntime(directory, scenario.cli);
   const run = makeRun({ session: { provider: 'antigravity', model: 'default', effort: 'none', policy: scenario.policy ?? 'supervised' }, approve: () => scenario.approve ?? true });
   run.options.settings.antigravityExecutable = executable;
   run.options.progressMcp = { url: 'http://127.0.0.1:4310/api/progress/mcp', token: TOKEN };
@@ -177,5 +189,83 @@ describe('Antigravity ACP adapter permission modes', () => {
     expect(modeValues(child)).toEqual(['plan']);
     expect(run.approvals).toEqual([]);
     expect(permissionOutcome(child)).toEqual({ outcome: { outcome: 'cancelled' } });
+  });
+});
+
+const update = (child: FakeChild, value: Json): void => child.send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'agy-session-1', update: value } });
+const say = (child: FakeChild, text: string): void => update(child, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+const endTurn = (child: FakeChild, message: Json, result: Json = {}): void => child.send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn', ...result } });
+const until = async (check: () => boolean): Promise<void> => { for (let i = 0; !check(); i++) { if (i > 400) throw new Error('Timed out waiting for the fake runtime.'); await new Promise((resolve) => setTimeout(resolve, 5)); } };
+
+describe('Antigravity ACP adapter steering', () => {
+  it('keeps the run open under the steering prompt after agy settles the superseded one', async () => {
+    const prompts: Json[] = [];
+    const { child, run, adapter } = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES, onPrompt: (message, target) => {
+      prompts.push(message);
+      if (prompts.length === 2) endTurn(target, prompts[0]!);
+    } });
+    let finished = false;
+    const running = adapter.run(run.options).then(() => { finished = true; });
+    await until(() => prompts.length === 1);
+    expect(adapter.isSteerable!()).toBe(true);
+    await adapter.steer!('Focus on errors');
+    expect(prompts[1]!.params.prompt).toEqual([{ type: 'text', text: 'Focus on errors' }]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(finished).toBe(false);
+    say(child, 'Steered reply');
+    endTurn(child, prompts[1]!);
+    await running;
+    expect(run.events).toContainEqual({ type: 'text', text: 'Steered reply' });
+    expect(adapter.isSteerable!()).toBe(false);
+    await expect(adapter.steer!('late')).rejects.toThrow('no active turn');
+  });
+
+  it('keeps the original turn when agy rejects the steering prompt', async () => {
+    const prompts: Json[] = [];
+    const { child, run, adapter } = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES, onPrompt: (message, target) => {
+      prompts.push(message);
+      if (prompts.length === 2) target.send({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: 'busy' } });
+    } });
+    const running = adapter.run(run.options);
+    await until(() => prompts.length === 1);
+    await expect(adapter.steer!('Focus on errors')).rejects.toThrow('busy');
+    expect(adapter.isSteerable!()).toBe(true);
+    endTurn(child, prompts[0]!);
+    await running;
+  });
+
+  it('does not steer the standalone runtime or a turn waiting on a permission decision', async () => {
+    const prompts: Json[] = [];
+    const legacy = await antigravityHarness({ onPrompt: (message) => { prompts.push(message); } });
+    const legacyRun = legacy.adapter.run(legacy.run.options);
+    await until(() => prompts.length === 1);
+    expect(legacy.adapter.isSteerable!()).toBe(false);
+    endTurn(legacy.child, prompts[0]!);
+    await legacyRun;
+
+    let decide!: (approved: boolean) => void;
+    const waiting = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES, permission: true });
+    waiting.run.options.requestApproval = () => new Promise<boolean>((resolve) => { decide = resolve; });
+    const waitingRun = waiting.adapter.run(waiting.run.options);
+    await until(() => Boolean(decide));
+    expect(waiting.adapter.isSteerable!()).toBe(false);
+    decide(true);
+    await waitingRun;
+  });
+});
+
+describe('Antigravity ACP adapter executor errors', () => {
+  const failure = '\n⚠ agent executor error: generating and executing: model unavailable\n';
+
+  it('fails a turn that agy ends normally after an executor error', async () => {
+    const { run, adapter } = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES, onPrompt: (message, child) => { say(child, failure); endTurn(child, message); } });
+    await expect(adapter.run(run.options)).rejects.toThrow('could not finish this turn: generating and executing: model unavailable');
+  });
+
+  it('keeps the run when the turn continues after the error', async () => {
+    const { run, adapter } = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES, onPrompt: (message, child) => { say(child, failure); say(child, 'Recovered'); endTurn(child, message); } });
+    await adapter.run(run.options);
+    expect(run.events).toContainEqual({ type: 'text', text: 'Recovered' });
+    expect(run.events).toContainEqual({ type: 'info', content: expect.stringContaining('model unavailable') });
   });
 });
