@@ -139,6 +139,8 @@ interface ActiveRun {
   idleNotified: boolean;
   autoCompaction?: { turn: AbortController; percent?: number };
   workflowReported?: boolean;
+  /** Settles after the latest steering message, so concurrent messages reach the provider in the order they were sent. */
+  steering?: Promise<unknown>;
   promise: Promise<void>;
 }
 
@@ -355,7 +357,7 @@ export class SessionRuntime {
   isCleanupPending(sessionId: string): boolean { return this.active.get(sessionId)?.cleanupPending === true; }
   private steerableRun(sessionId: string): ActiveRun | undefined {
     const run = this.active.get(sessionId);
-    if (run?.provider === 'codex' && run.providerPhase && !run.closed && !run.cleanupPending
+    if (run?.providerPhase && !run.closed && !run.cleanupPending
       && !run.controller.signal.aborted && !run.stopRequestedAt
       && run.adapter?.steer && run.adapter.isSteerable?.()) return run;
     return undefined;
@@ -368,6 +370,14 @@ export class SessionRuntime {
     const run = this.steerableRun(sessionId);
     const session = this.store.getSession(sessionId);
     if (!run || !session) return false;
+    const delivery = (run.steering ?? Promise.resolve()).then(() => this.deliverSteer(run, session, content, kind, clientRequest, contextRefs));
+    run.steering = delivery.catch(() => undefined);
+    return delivery;
+  }
+
+  private async deliverSteer(run: ActiveRun, session: Session, content: string, kind: string, clientRequest?: ClientRequest, contextRefs?: Message['contextRefs']): Promise<boolean> {
+    const sessionId = session.id;
+    if (this.steerableRun(sessionId) !== run) return false;
     let prompt = content;
     if (contextRefs?.length) {
       const context = await buildMessageContext(contextRefs, session.worktreePath, (_sessionId, messageId) => this.store.getMessage(messageId));

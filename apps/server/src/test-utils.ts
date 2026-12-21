@@ -17,10 +17,12 @@ export class FakeProviders implements ProviderRuntime {
   catalogSkills: import('@mingle/contracts').ProviderSkill[] = [];
   steerError: Error | null = null;
   steerCalls = 0;
+  /** When set, runs accept native steering and this handles each delivered message. */
+  steer: ((content: string) => Promise<void>) | null = null;
   script: Script = async (_o, emit) => { emit({ type: 'text', text: 'ok' }); };
   detections = 0;
   createAdapter(_provider: Provider): AgentAdapter {
-    return { run: async (options) => { this.runs.push(options); await this.script(options, options.onEvent); }, ...(this.steerError ? { steer: async () => { this.steerCalls++; throw this.steerError; } } : {}) };
+    return { run: async (options) => { this.runs.push(options); await this.script(options, options.onEvent); }, ...(this.steer ? { steer: this.steer, isSteerable: () => true } : {}), ...(this.steerError ? { steer: async () => { this.steerCalls++; throw this.steerError; } } : {}) };
   }
   async detectProviders(_settings: AppSettings): Promise<ProviderInfo[]> {
     this.detections++;

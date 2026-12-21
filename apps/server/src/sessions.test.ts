@@ -201,6 +201,21 @@ describe('provider runs', () => {
     expect((await messages(t, sid)).filter((message) => message.kind === 'steered')).toHaveLength(0);
     gate.resolve(); await waitFor(() => t.fake.runs.length === 2);
   });
+  it('delivers concurrent steering messages one at a time, in order, for any provider that supports it', async () => {
+    const t = await boot(); const gate = deferred(); t.fake.script = async () => { await gate.promise; };
+    const first = deferred(); const delivered: string[] = [];
+    t.fake.steer = async (content) => { delivered.push(content); if (delivered.length === 1) await first.promise; };
+    const sid = EXAMPLE_CONTRACT_SESSION_ID;
+    await t.api('POST', `/api/sessions/${sid}/messages`, { content: 'start' }); await waitFor(() => t.app.runtime.isSteerable(sid));
+    const one = t.app.runtime.steer(sid, 'one'); const two = t.app.runtime.steer(sid, 'two');
+    await waitFor(() => delivered.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(delivered).toEqual(['one']);
+    first.resolve();
+    expect(await Promise.all([one, two])).toEqual([true, true]);
+    expect((await messages(t, sid)).filter((message) => message.kind === 'steered').map((message) => message.content)).toEqual(['one', 'two']);
+    gate.resolve(); await waitFor(async () => (await session(t, sid)).status === 'idle');
+  });
   it('queues next-turn delivery explicitly without asking a steerable provider to steer', async () => {
     const t = await boot(); const gate = deferred(); t.fake.script = async () => { await gate.promise; }; t.fake.steerError = new Error('must not be attempted');
     const sid = EXAMPLE_CONTRACT_SESSION_ID;
