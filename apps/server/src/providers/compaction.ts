@@ -51,6 +51,21 @@ export function describeClaudeCompaction(message: unknown, percent: number | nul
   return null;
 }
 
+// ---- Antigravity -------------------------------------------------------------------------------------------------
+
+/** Documented agy variable: a token count or a percentage of the model's context window. The `%` is required; a bare number means tokens. */
+export const AGY_COMPACT_ENV = 'AGY_CLI_AUTO_COMPACT_OVERRIDE';
+
+export function agyCompactEnv(percent: number | null): Record<string, string> {
+  return percent === null ? {} : { [AGY_COMPACT_ENV]: `${percent}%` };
+}
+
+/** `agy acp` ignored the variable before 1.5.32. */
+export function agySupportsCompactEnv(version: string): boolean {
+  const [major = 0, minor = 0, patch = 0] = version.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  return major !== 1 ? major > 1 : minor !== 5 ? minor > 5 : patch >= 32;
+}
+
 // ---- Codex -------------------------------------------------------------------------------------------------------
 
 /** Documented Codex config key: absolute token threshold for automatic history compaction (unset = model default). */

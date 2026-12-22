@@ -20,7 +20,7 @@ describe('context thresholds', () => {
     expect(compactBlocker(null, false)).toContain('Select one');
     expect(compactBlocker({ ...session, providerSessionId: null }, false)).toContain('Start a conversation');
     expect(compactBlocker({ ...session, status: 'running' }, false)).toContain('Wait');
-    expect(compactBlocker({ ...session, provider: 'antigravity' }, false)).toContain('does not support');
+    expect(compactBlocker({ ...session, provider: 'antigravity' }, false)).toBeNull();
     expect(compactBlocker(session, true, 'Offline')).toBe('Offline');
     expect(compactBlocker(session, false)).toBeNull();
   });

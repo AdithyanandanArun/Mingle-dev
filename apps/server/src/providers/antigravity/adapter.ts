@@ -1,6 +1,7 @@
 import { acpContextUsage } from '../context-usage.js';
 import type { AdapterEvent, AgentAdapter, ContextCompactionResult, RunOptions, ToolActivity, ToolCategory } from '@mingle/contracts';
-import { ProviderError, abortError, isRecord, markDispatched, markNotDispatched, redactSecrets, truncate } from '../common.js';
+import { ProviderError, abortError, errorMessage, isRecord, markDispatched, markNotDispatched, redactSecrets, truncate } from '../common.js';
+import { agyCompactEnv, agySupportsCompactEnv, autoCompactPercent } from '../compaction.js';
 import { nativePlanSteps, sessionPlanSteps } from '../plans.js';
 import {
   cachedAntigravityMetadata, closeAntigravity, markAntigravityAuthenticated, rememberAntigravityMetadata,
@@ -17,6 +18,8 @@ const SESSION_TIMEOUT = 90_000;
 const PROMPT_TIMEOUT = 24 * 60 * 60_000;
 /** agy settles the superseded prompt almost immediately. Silence past this bound is not a rejection, so it never re-queues the text. */
 const STEER_ACK_TIMEOUT = 15_000;
+/** The resumed session announces its commands asynchronously, after the resume response. */
+const COMMANDS_TIMEOUT = 5_000;
 /** agy reports some turn-ending internal errors as reply text while still answering `end_turn`. */
 const EXECUTOR_ERROR = /^\s*⚠\s*agent executor error:\s*([\s\S]*)$/;
 const text = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined;
@@ -39,15 +42,27 @@ export function createAntigravityAdapter(deps: AntigravityAdapterDeps = {}): Age
   }, async steer(content) {
     if (!activeRun) throw new ProviderError('Antigravity has no active turn to steer.', { code: 'not_running' });
     await activeRun.steer(content);
-  }, isSteerable: () => activeRun?.isSteerable() ?? false, async compact({ session }): Promise<ContextCompactionResult> {
+  }, isSteerable: () => activeRun?.isSteerable() ?? false, async compact({ session, settings, signal }): Promise<ContextCompactionResult> {
     const startedAt = new Date().toISOString();
-    const message = session.providerSessionId
-      ? 'Antigravity ACP does not expose a client-requested native compaction operation. Mingle will not treat a generic prompt or session update as compaction.'
-      : 'Antigravity has no native conversation to compact yet.';
-    return {
-      sessionId: session.id, provider: 'antigravity', status: 'unsupported', startedAt, finishedAt: new Date().toISOString(),
-      checkpointId: null, message: truncate(redactSecrets(message), 1_000), error: null,
-    };
+    const result = (status: ContextCompactionResult['status'], message: string, error: string | null = null): ContextCompactionResult => ({
+      sessionId: session.id, provider: 'antigravity', status, startedAt, finishedAt: new Date().toISOString(), checkpointId: null,
+      message: truncate(redactSecrets(message), 1_000), error: error ? truncate(redactSecrets(error), 1_000) : null,
+    });
+    if (!session.providerSessionId) return result('unsupported', 'Antigravity has no native conversation to compact yet.');
+    if (signal.aborted) return result('failed', 'Antigravity compaction was interrupted before it started.', 'interrupted');
+    const env = deps.env ?? process.env;
+    const resolved = await resolveAntigravity(settings, env);
+    if (!resolved.ok) return result('failed', resolved.reason, resolved.reason);
+    if (resolved.executable.companion !== null) return result('unsupported', 'The standalone Antigravity ACP runtime has no native compaction. Install the agy CLI from Settings to compact this conversation.');
+    const options: RunOptions = { session, prompt: '', settings, signal, onEvent: () => undefined, requestApproval: async () => false };
+    try {
+      await new AntigravityRun(options, env, resolved.executable.path, null, deps, 'compact').execute();
+      return result('completed', 'Antigravity compacted the native conversation.');
+    } catch (error) {
+      const detail = errorMessage(error);
+      if (error instanceof ProviderError && error.code === 'compaction_unsupported') return result('unsupported', detail);
+      return result('failed', signal.aborted ? 'Antigravity compaction was interrupted; the native conversation remains selected.' : `Antigravity could not compact the native conversation: ${detail}`, detail);
+    }
   } };
 }
 
@@ -70,9 +85,14 @@ class AntigravityRun {
   private turn: Promise<unknown> | null = null;
   private pendingPermissions = 0;
   private executorError: string | null = null;
+  private commandsArrived!: () => void;
+  private readonly commandsReady = new Promise<void>((resolve) => { this.commandsArrived = resolve; });
+  private compactReply = '';
+  private inputTokens = 0;
+  private outputTokens = 0;
   private readonly onAbort = () => { this.cancelNative(); this.rejectInterrupted(abortError()); };
 
-  constructor(private readonly options: RunOptions, private readonly env: NodeJS.ProcessEnv, private readonly executable: string, private readonly companion: string | null, private readonly deps: AntigravityAdapterDeps) {
+  constructor(private readonly options: RunOptions, private readonly env: NodeJS.ProcessEnv, private readonly executable: string, private readonly companion: string | null, private readonly deps: AntigravityAdapterDeps, private readonly operation: 'run' | 'compact' = 'run') {
     this.signal = AbortSignal.any([options.signal, this.cancellation.signal]);
     this.interrupted.catch(() => undefined);
   }
@@ -101,8 +121,9 @@ class AntigravityRun {
     this.options.signal.addEventListener('abort', this.onAbort, { once: true });
     try {
       if (this.signal.aborted) throw abortError();
+      const compactPercent = this.options.session.autoCompactionPercent ?? autoCompactPercent(this.options.settings);
       this.runtime = await startAntigravity(this.executable, this.companion, {
-        env: this.env, ...(this.deps.spawn ? { spawn: this.deps.spawn } : {}), cwd: this.options.session.worktreePath,
+        env: { ...this.env, ...agyCompactEnv(compactPercent) }, ...(this.deps.spawn ? { spawn: this.deps.spawn } : {}), cwd: this.options.session.worktreePath,
         timeoutMs: this.deps.timeoutMs ?? 12_000, signal: this.signal, keepLockOnUnresponsive: true, secrets: [this.options.browserMcp?.token, this.options.teamMcp?.token, this.options.progressMcp?.token, this.options.subagentMcp?.token, this.options.memoryMcp?.token, this.env.GEMINI_API_KEY, this.env.GOOGLE_API_KEY],
         notification: (method, params) => this.onNotification(method, params), request: (method, params) => this.onRequest(method, params),
       });
@@ -134,7 +155,8 @@ class AntigravityRun {
       this.remember();
       markAntigravityAuthenticated(this.executable, this.env);
       if (this.options.session.model === 'default') this.info(`Antigravity selected its native default model: ${this.expectedModel}.`);
-      if (this.options.settings.autoCompactPercent != null) this.info('Mingle’s automatic compaction threshold is not exposed by Antigravity ACP. Its native context management remains in effect.');
+      if (this.operation === 'compact') { await this.compactNative(); return; }
+      if (compactPercent !== null && (this.companion !== null || !agySupportsCompactEnv(this.runtime.version))) this.info(`Antigravity ${this.runtime.version} does not apply Mingle’s automatic compaction threshold. Its native context management remains in effect; agy 1.5.32 or newer is required.`);
       const prompt = await acpPrompt({ text: this.options.invocation ? invocationText(this.options.invocation) : this.options.prompt,
         attachments: this.options.attachments, capabilities: acpPromptCapabilities(capabilities), agent: 'Antigravity', context: this.options.context });
       if (this.signal.aborted) throw abortError();
@@ -145,6 +167,7 @@ class AntigravityRun {
       for (;;) {
         const turn: Promise<unknown> = this.turn;
         response = await this.race(turn);
+        this.countTokens(response);
         if (this.turn === turn) break;
       }
       // Leave the steerable phase before anything else can add a prompt to a finished turn.
@@ -168,6 +191,30 @@ class AntigravityRun {
     }
   }
 
+  /** Steering settles more than one prompt per run; each response reports only its own share. Absent totals stay unreported. */
+  private countTokens(response: unknown): void {
+    const usage = object(object(response).usage);
+    const count = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+    if (typeof usage.inputTokens !== 'number' || typeof usage.outputTokens !== 'number') return;
+    this.inputTokens += count(usage.inputTokens) + count(usage.cachedReadTokens) + count(usage.cachedWriteTokens);
+    this.outputTokens += count(usage.outputTokens);
+    this.emit({ type: 'usage', inputTokens: this.inputTokens, outputTokens: this.outputTokens, costUsd: null });
+  }
+
+  /** Runs agy's own /compact, only when the resumed session advertises it. */
+  private async compactNative(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    try { await this.race(Promise.race([this.commandsReady, new Promise<void>((resolve) => { timer = setTimeout(resolve, COMMANDS_TIMEOUT); timer.unref(); })])); }
+    finally { clearTimeout(timer); }
+    if (!this.commands.some((command) => object(command).name === 'compact')) throw new ProviderError('This Antigravity runtime does not advertise native compaction.', { code: 'compaction_unsupported' });
+    this.phase = 'prompt';
+    const response = await this.race(this.prompt([{ type: 'text', text: '/compact' }]));
+    this.phase = 'done';
+    if (this.executorError !== null) throw new ProviderError(this.executorError || 'The agent executor failed.', { code: 'compaction_failed' });
+    // agy ends the turn normally even when it summarized nothing. Only a summarizing model call reports usage.
+    if (object(response).stopReason !== 'end_turn' || !isRecord(object(response).usage)) throw new ProviderError(this.compactReply.trim() || 'agy did not confirm that it compacted the conversation.', { code: 'compaction_failed' });
+  }
+
   private prompt(prompt: unknown): Promise<unknown> {
     const request = this.runtime!.conn.request('session/prompt', { sessionId: this.sessionId, prompt }, PROMPT_TIMEOUT);
     request.catch(() => undefined); // A superseded request can settle after nobody is waiting for it.
@@ -176,7 +223,7 @@ class AntigravityRun {
 
   /** Only the agy CLI documents steering. An open permission request must be answered before its turn changes. */
   isSteerable(): boolean {
-    return this.companion === null && this.phase === 'prompt' && !this.signal.aborted && !this.violation && this.turn !== null && this.pendingPermissions === 0;
+    return this.operation === 'run' && this.companion === null && this.phase === 'prompt' && !this.signal.aborted && !this.violation && this.turn !== null && this.pendingPermissions === 0;
   }
 
   /**
@@ -265,7 +312,7 @@ class AntigravityRun {
     const cancelled = { outcome: { outcome: 'cancelled' } };
     if (this.phase !== 'prompt' || this.signal.aborted) return cancelled;
     if (data.sessionId !== this.sessionId) throw new AcpRpcError(ACP_INVALID_PARAMS, 'This permission request belongs to another session.');
-    if (this.options.intent === 'plan') return cancelled;
+    if (this.options.intent === 'plan' || this.operation === 'compact') return cancelled;
     const options = Array.isArray(data.options) ? data.options.map(object) : [];
     const allow = options.find((option) => option.kind === 'allow_once' && typeof option.optionId === 'string');
     const reject = options.find((option) => option.kind === 'reject_once' && typeof option.optionId === 'string');
@@ -295,7 +342,7 @@ class AntigravityRun {
     const data = object(params); const update = object(data.update);
     if (this.sessionId && data.sessionId !== this.sessionId) return;
     const kind = update.sessionUpdate;
-    if (kind === 'available_commands_update' && Array.isArray(update.availableCommands)) { this.commands = update.availableCommands.slice(0, 100); return; }
+    if (kind === 'available_commands_update' && Array.isArray(update.availableCommands)) { this.commands = update.availableCommands.slice(0, 100); this.commandsArrived(); return; }
     if (this.phase !== 'prompt' || this.signal.aborted) return; // In particular, suppress native load-session replay.
     if (kind === 'agent_message_chunk' && object(update.content).type === 'text' && typeof object(update.content).text === 'string') this.reply(String(object(update.content).text));
     else if (kind === 'tool_call' || kind === 'tool_call_update') { this.recovered(); this.tool(update); }
@@ -323,6 +370,7 @@ class AntigravityRun {
   private reply(content: string): void {
     const failure = EXECUTOR_ERROR.exec(content);
     if (failure) { this.recovered(); this.executorError = truncate(safeAntigravityText(failure[1]!.trim()), 1000); return; }
+    if (this.operation === 'compact') { this.compactReply = truncate(this.compactReply + content, 1000); return; }
     if (content.trim()) this.recovered();
     this.emit({ type: 'text', text: content });
   }

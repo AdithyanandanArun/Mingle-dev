@@ -727,6 +727,7 @@ export class SessionRuntime {
       const explicit = run.invocation;
       // The provider turn can stop independently while the logical run keeps its queue slot
       // and attachment staging. Scope local tools to this provider turn so they expire on pause.
+      // agy applies the session threshold itself, inside the turn, so there is nothing to pause and resume.
       const turn = adapter.compact && session.provider !== 'antigravity' && !explicit ? new AbortController() : undefined;
       const signal = turn ? AbortSignal.any([run.controller.signal, turn.signal]) : run.controller.signal;
       if (turn) run.autoCompaction = { turn };
@@ -1540,9 +1541,7 @@ export class SessionRuntime {
     let compactedUsage: Extract<AdapterEvent, { type: 'context.usage' }> | null = null;
     let contextReset = false;
     try {
-      if (session.provider === 'antigravity') {
-        result = this.compactionResult(session, 'unsupported', startedAt, null, 'Antigravity does not expose a client-requested native context compaction operation.', 'Native compaction is unsupported for Antigravity.');
-      } else if (!session.providerSessionId) {
+      if (!session.providerSessionId) {
         result = this.compactionResult(session, 'unsupported', startedAt, null, 'This session has no confirmed native conversation history to compact.', 'No native conversation ID is available.');
       } else {
         const initialAdapter = this.providers.createAdapter(session.provider);

@@ -457,9 +457,6 @@ export function buildRouter(s: Services) {
   add('PATCH', '/api/sessions/:id/auto-compaction', async (ctx) => {
     const { percent } = await ctx.body(SessionAutoCompactionSchema);
     const id = recoverySession(ctx);
-    if (percent !== null && s.store.getSession(id)?.provider === 'antigravity') {
-      throw badRequest('Antigravity does not support Mingle automatic compaction.');
-    }
     return s.store.setAutoCompactionPercent(id, percent);
   });
   add('POST', '/api/sessions/:id/compact', async (ctx) => {

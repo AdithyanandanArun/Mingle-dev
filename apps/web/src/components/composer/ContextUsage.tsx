@@ -98,8 +98,7 @@ export function ContextUsage({ session, disabled = false, disabledReason }: { se
       {reading.estimated ? <p>Estimated from the provider’s latest report.</p> : null}
       {reading.updatedAt ? <p><time dateTime={reading.updatedAt}>Last reported {new Date(reading.updatedAt).toLocaleTimeString()}</time></p> : null}
       <p>Compact older conversation context using the provider’s native compaction.</p>
-      {session?.provider === 'antigravity' ? <p>Custom auto-compaction is unavailable for Antigravity.</p>
-        : session ? <AutoCompactionThreshold key={session.id} session={session} /> : null}
+      {session ? <AutoCompactionThreshold key={session.id} session={session} /> : null}
       {blocker && !compacting ? <p id={`${id}-blocked`}>{blocker}</p> : null}
       <button ref={compactButton} type="button"
         aria-disabled={compacting ? state.cancelling : Boolean(blocker)}
@@ -156,7 +155,7 @@ function AutoCompactionThreshold({ session }: { session: Session }) {
       </label>
       <button type="submit" disabled={pending || draft === saved}>{pending ? 'Saving…' : 'Save'}</button>
     </div>
-    <p id={helpId}>Pauses and resumes this conversation after compaction. Clear to turn off.</p>
+    <p id={helpId}>{session.provider === 'antigravity' ? 'Antigravity compacts by itself at this level, starting with your next message. Clear to use its default.' : 'Pauses and resumes this conversation after compaction. Clear to turn off.'}</p>
     {error ? <p role="alert">{error}</p> : null}
   </form>;
 }

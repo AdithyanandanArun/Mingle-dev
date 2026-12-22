@@ -179,3 +179,20 @@ it('keeps a pending approval available when a provider reports usage above the t
   expect((await t.api('POST', `${path}/interrupt`, {})).status).toBe(200);
   await waitFor(() => !t.app.runtime.isActive(sessionId));
 });
+
+it('leaves the threshold to agy instead of pausing an Antigravity turn', async () => {
+  const t = await boot();
+  t.app.store.updateSession(sessionId, { provider: 'antigravity', model: 'default', effort: 'none', policy: 'supervised' });
+  await configure(t, 80);
+  let attempts = 0;
+  installCompact(t, async ({ session }) => { attempts++; return compactOutcome(session); });
+  t.fake.script = async (options, emit) => {
+    markDispatched(options);
+    emit({ type: 'session', providerSessionId: 'native-example' });
+    emit(report(900));
+  };
+  await start(t);
+  await waitFor(() => t.fake.runs.length === 1 && t.app.store.getSession(sessionId)!.status === 'idle');
+  expect(t.fake.runs[0]!.session.autoCompactionPercent).toBe(80);
+  expect(attempts).toBe(0);
+});

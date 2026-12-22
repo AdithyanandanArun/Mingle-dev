@@ -25,6 +25,8 @@ interface Scenario {
   approve?: boolean;
   /** Run as the agy CLI, which carries no harness companion and supports steering. */
   cli?: boolean;
+  /** Commands announced after a session resumes. */
+  commands?: string[];
   /** Takes over prompt handling; index counts prompts from zero. */
   onPrompt?: (message: Json, child: FakeChild, index: number) => void;
 }
@@ -56,7 +58,7 @@ const permissionRequest = {
   ],
 };
 
-function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false, cli = false, onPrompt }: Scenario): NonNullable<FakeChildOptions['onMessage']> {
+function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false, cli = false, commands = [], onPrompt }: Scenario): NonNullable<FakeChildOptions['onMessage']> {
   let configOptions: Record<string, unknown>[] = [
     { id: 'model', category: 'model', currentValue: 'gemini-3.8-flash', options: [{ value: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }] },
     { id: 'mode', category: 'mode', currentValue: 'default', options: modes.map((value) => ({ value })) },
@@ -71,10 +73,14 @@ function runtimeProtocol({ http = true, modes = LEGACY_MODES, permission = false
     }
     switch (message.method) {
       case 'initialize':
-        child.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: cli ? { name: 'Antigravity ACP Server', version: '1.6.3' } : { name: 'antigravity-acp', version: '1.4.1' }, agentCapabilities: { mcpCapabilities: { http } } } });
+        child.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: cli ? { name: 'Antigravity ACP Server', version: '1.6.3' } : { name: 'antigravity-acp', version: '1.4.1' }, agentCapabilities: { mcpCapabilities: { http }, sessionCapabilities: { resume: {} } } } });
         break;
       case 'session/new':
         child.send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'agy-session-1', configOptions } });
+        break;
+      case 'session/resume':
+        child.send({ jsonrpc: '2.0', id: message.id, result: { configOptions } });
+        child.send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'agy-session-1', update: { sessionUpdate: 'available_commands_update', availableCommands: commands.map((name) => ({ name, description: name })) } } });
         break;
       case 'session/set_config_option':
         configOptions = configOptions.map((option) => option.id === message.params.configId ? { ...option, currentValue: message.params.value } : option);
@@ -101,12 +107,13 @@ async function antigravityHarness(scenario: Scenario = {}) {
   run.options.progressMcp = { url: 'http://127.0.0.1:4310/api/progress/mcp', token: TOKEN };
   if (scenario.plan) run.options.intent = 'plan';
   const child = new FakeChild({ onMessage: runtimeProtocol(scenario) });
+  let spawnEnv: NodeJS.ProcessEnv = {};
   const adapter = createAntigravityAdapter({
     env: { PATH: '/usr/bin', HOME: directory, XDG_CACHE_HOME: directory, MINGLE_DATA_DIR: directory },
-    spawn: () => child,
+    spawn: (_file, _args, options) => { spawnEnv = options.env ?? {}; return child; },
     timeoutMs: 1_500,
   });
-  return { child, run, adapter };
+  return { child, run, adapter, spawnEnv: () => spawnEnv };
 }
 
 async function runAntigravity(scenario: Scenario = {}) {
@@ -267,5 +274,64 @@ describe('Antigravity ACP adapter executor errors', () => {
     await adapter.run(run.options);
     expect(run.events).toContainEqual({ type: 'text', text: 'Recovered' });
     expect(run.events).toContainEqual({ type: 'info', content: expect.stringContaining('model unavailable') });
+  });
+});
+
+describe('Antigravity ACP adapter compaction', () => {
+  const usage = { inputTokens: 10, outputTokens: 5, cachedReadTokens: 100, cachedWriteTokens: 0 };
+  async function compactWith(onPrompt: NonNullable<Scenario['onPrompt']>, commands = ['compact'], cli = true) {
+    const harness = await antigravityHarness({ cli, modes: AGY_1_5_MODES, onPrompt, commands });
+    const { session, settings, signal } = harness.run.options;
+    session.providerSessionId = 'agy-session-1';
+    return { ...harness, result: await harness.adapter.compact!({ session, settings, signal }) };
+  }
+
+  it('resumes the conversation and runs the advertised native command', async () => {
+    const { child, result } = await compactWith((message, target) => endTurn(target, message, { usage }));
+    expect(result).toMatchObject({ status: 'completed', provider: 'antigravity', error: null });
+    expect(child.requestsFor('session/new')).toEqual([]);
+    expect(child.requestsFor('session/resume')[0]!.params.sessionId).toBe('agy-session-1');
+    expect(child.requestsFor('session/prompt').map((message) => message.params.prompt)).toEqual([[{ type: 'text', text: '/compact' }]]);
+  });
+
+  it('does not claim success when agy ends the turn without summarizing', async () => {
+    const { result } = await compactWith((message, child) => { say(child, 'Nothing to compact.'); endTurn(child, message); });
+    expect(result).toMatchObject({ status: 'failed', error: expect.stringContaining('Nothing to compact.') });
+  });
+
+  it('sends no prompt when the command is not advertised or the runtime is standalone', async () => {
+    const missing = await compactWith(() => undefined, ['plan']);
+    expect(missing.result.status).toBe('unsupported');
+    expect(missing.child.requestsFor('session/prompt')).toEqual([]);
+    const standalone = await compactWith(() => undefined, ['compact'], false);
+    expect(standalone.result.status).toBe('unsupported');
+    expect(standalone.child.received).toEqual([]);
+  });
+
+  it('passes the session threshold, or else the account one, to agy as a percentage', async () => {
+    const override = async (session: number | null, account: number | null) => {
+      const harness = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES });
+      harness.run.options.session.autoCompactionPercent = session;
+      harness.run.options.settings.autoCompactPercent = account;
+      await harness.adapter.run(harness.run.options);
+      return harness.spawnEnv().AGY_CLI_AUTO_COMPACT_OVERRIDE;
+    };
+    expect(await override(60, 80)).toBe('60%');
+    expect(await override(null, 80)).toBe('80%');
+    expect(await override(null, null)).toBeUndefined();
+  });
+
+  it('sums the tokens of a steered run across its prompts', async () => {
+    const prompts: Json[] = [];
+    const { child, run, adapter } = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES, onPrompt: (message, target) => {
+      prompts.push(message);
+      if (prompts.length === 2) endTurn(target, prompts[0]!, { usage });
+    } });
+    const running = adapter.run(run.options);
+    await until(() => prompts.length === 1);
+    await adapter.steer!('more');
+    endTurn(child, prompts[1]!, { usage });
+    await running;
+    expect(run.events.filter((event) => event.type === 'usage').at(-1)).toEqual({ type: 'usage', inputTokens: 220, outputTokens: 10, costUsd: null });
   });
 });

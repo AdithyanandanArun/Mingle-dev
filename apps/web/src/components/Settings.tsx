@@ -235,7 +235,7 @@ function AutoCompactSetting({ settings, disabled, update }: { settings: AppSetti
   return <>
     <SettingRow
       title="Auto-compact" htmlFor="st-compact"
-      description="Summarise older conversation automatically as it nears the model’s context limit. The provider’s own reserve may compact earlier, and Codex needs the model to report its context size. Antigravity and OpenCode use their native compaction thresholds. Running sessions use a change on their next turn."
+      description="Summarise older conversation automatically as it nears the model’s context limit. The provider’s own reserve may compact earlier, and Codex needs the model to report its context size. Antigravity needs agy 1.5.32 or newer, and OpenCode uses its own threshold. Running sessions use a change on their next turn."
     >
       <SelectMenu id="st-compact" label="Auto-compact" value={mode} disabled={disabled} options={[{ value: 'default', label: 'Provider default' }, { value: 'custom', label: 'Custom percent' }]} onChange={(next) => {
         if (next === 'default') { setMode('default'); if (saved !== null) void update({ autoCompactPercent: null }, 'compact'); }

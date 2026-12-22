@@ -24,7 +24,6 @@ export function compactBlocker(session: Session | null, disabled: boolean, reaso
   if (disabled) return reason || 'Wait until this conversation is available.';
   if (session.status === 'running' || session.status === 'waiting') return 'Wait for the current run and provider cleanup to finish.';
   if (session.id.startsWith('proxy_')) return 'Compact this conversation on its owner device.';
-  if (session.provider === 'antigravity') return 'Antigravity does not support native manual compaction.';
   if (!session.providerSessionId) return 'Start a conversation before compacting its history.';
   return null;
 }
