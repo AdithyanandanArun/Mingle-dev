@@ -98,7 +98,8 @@ export function antigravityInfo(executablePath: string | null, version: string |
   return { id: 'antigravity', name: 'Google Antigravity', available, version, executable: executablePath, reason, models, policies: ANTIGRAVITY_POLICIES };
 }
 export function antigravityChildEnv(env: NodeJS.ProcessEnv, companion: string | null): Record<string, string> {
-  return cleanEnv(env, [...REMOVE_ENV, 'ANTIGRAVITY_HARNESS_PATH'], companion ? { ANTIGRAVITY_HARNESS_PATH: companion } : {});
+  // agy starts a detached self-updater from any command. It would race the explicit update in Settings and move a pinned install.
+  return cleanEnv(env, [...REMOVE_ENV, 'ANTIGRAVITY_HARNESS_PATH'], companion ? { ANTIGRAVITY_HARNESS_PATH: companion } : { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
 }
 /** Native login URLs belong in Google's browser flow, never in Mingle's durable diagnostics. */
 export function safeAntigravityText(text: string, secrets: readonly (string | undefined)[] = [process.env.GEMINI_API_KEY, process.env.GOOGLE_API_KEY]): string {

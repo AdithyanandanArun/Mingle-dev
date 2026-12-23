@@ -321,6 +321,12 @@ describe('Antigravity ACP adapter compaction', () => {
     expect(await override(null, null)).toBeUndefined();
   });
 
+  it('keeps agy from updating itself behind a run', async () => {
+    const cli = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES });
+    await cli.adapter.run(cli.run.options);
+    expect(cli.spawnEnv().AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true');
+  });
+
   it('sums the tokens of a steered run across its prompts', async () => {
     const prompts: Json[] = [];
     const { child, run, adapter } = await antigravityHarness({ cli: true, modes: AGY_1_5_MODES, onPrompt: (message, target) => {
