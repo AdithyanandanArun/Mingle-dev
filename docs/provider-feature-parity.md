@@ -16,7 +16,7 @@ Updated 2026-10-29 using native harness protocols and original Mingle UI. This r
 | Shared browser and team tools | Run-scoped local MCP servers over HTTP | Same, injected through SDK HTTP MCP | ACP HTTP MCP when advertised; otherwise local stdio-to-HTTP bridge | ACP HTTP MCP when advertised; otherwise local stdio-to-HTTP bridge |
 | Progress tools | Run-scoped Mingle status and checklist MCP tools over HTTP | Same over SDK HTTP MCP | ACP HTTP MCP when advertised; otherwise local stdio-to-HTTP bridge | ACP HTTP MCP when advertised; otherwise local stdio-to-HTTP bridge |
 | Subagent rail | `spawnAgent`/`spawn_agent` calls; captures reported child-thread assistant text and tool activity under the spawn call. Requested model is retained when supplied. | `Task`/`Agent`; captures child assistant text and tool activity through `parent_tool_use_id`, with model from tool input when supplied | No dedicated native subagent spawn identity or child-session relationship in the inspected ACP 1.4.1 interface; generic tools are not grouped as subagents | Native `task` launch with reported type/description, prompt, status and result. Child updates attach when ACP supplies a parent tool-call or mapped child-session ID; otherwise the rail shows launch/result only |
-| Auto-compaction | Native per-thread token threshold from provider capacity metadata | Native percentage environment override | Native behavior only; custom threshold unsupported | Native behavior only; custom threshold unsupported |
+| Auto-compaction | Native per-thread token threshold from provider capacity metadata | Native percentage environment override | Native percentage environment override (agy 1.5.32+) | Native behavior only; custom threshold unsupported |
 | `/usage` | Native quota windows, credit balance, available reset count and grant expiry details when reported | Native five-hour, seven-day and applicable scoped windows; no spendable credit balance or reset-grant count exposed by the SDK | Native maintenance command on the verified runtime version | Unavailable; ACP exposes no account quota or credits |
 
 ## Antigravity
@@ -25,7 +25,7 @@ Google's ACP runtime is a third independent provider. Settings includes explicit
 
 Independent sessions and group agents share the existing runtime, worktree, tool activity and change-summary machinery. Browser, team and progress MCP servers are supplied per session with ephemeral authorization. ACP HTTP MCP is preferred; if it is not advertised, a private local stdio bridge forwards to the existing run-scoped HTTP endpoint. Native conversation IDs are retained for later turns. Native command metadata is cached without sending discovery prompts.
 
-Native history import, explicit skill attachments and a custom compaction threshold are unsupported. Quota reads use only the verified runtime's native maintenance command; unknown credit/reset fields remain unreported. An installed runtime is not proof of a valid Google login or account entitlement. See [Antigravity protocol research and limits](provider-antigravity.md).
+Native history import and explicit skill attachments are unsupported. Steering, manual compaction and a custom compaction threshold need the agy CLI. Quota reads use only the verified runtime's native maintenance command; unknown credit/reset fields remain unreported. An installed runtime is not proof of a valid Google login or account entitlement. See [Antigravity protocol research and limits](provider-antigravity.md).
 
 ## OpenCode
 

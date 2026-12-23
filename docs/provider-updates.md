@@ -8,7 +8,7 @@ After provider diagnostics become available, Mingle checks small public package 
 
 The notification identifies the provider and release. Dismissing it is persisted for that provider/version, so a newer version can notify again. Status changes arrive through Mingle's existing local event connection. Offline, malformed or missing metadata is shown as unavailable information, never as proof that the CLI is current.
 
-Claude's comparison source is the public `latest` package release. A native `claude update` follows the user's own stable/latest channel, so a successful command is not proof that it installed the public latest release. Mingle reports the version actually observed afterward. Antigravity remains managed through Mingle's checksum-pinned ACP installer; this feature does not unpin or self-update that runtime. Its pinned-runtime guidance remains visible even when the installed version is unknown, rather than presenting an ordinary public-release comparison.
+Claude's comparison source is the public `latest` package release. A native `claude update` follows the user's own stable/latest channel, so a successful command is not proof that it installed the public latest release. Mingle reports the version actually observed afterward. A user's own Antigravity `agy` CLI is compared with its latest stable GitHub release and updated with `agy update`. The copy installed by Mingle stays checksum-pinned; this feature does not unpin or self-update it. Its pinned-runtime guidance remains visible even when the installed version is unknown, rather than presenting an ordinary public-release comparison.
 
 ## Explicit updates
 

@@ -97,6 +97,6 @@ Native support is capability-based:
 - **Codex app-server:** `thread/compact/start`; success follows the completed native `contextCompaction` item.
 - **Claude Agent SDK:** resume and issue `/compact` only when `supportedCommands()` advertises the built-in command; verify the SDK result and compaction boundary.
 - **OpenCode ACP:** use the native local server's `POST /session/:id/summarize` only when the current native session/provider/model are bound and the server confirms success.
-- **Antigravity ACP:** explicitly unsupported; ACP compaction updates alone are reports, not client-requested native compaction operations.
+- **Antigravity (agy CLI):** resume and send `/compact` only when the session advertises it; success requires the reported usage of a summarizing model call. The standalone ACP runtime is unsupported.
 
 Unavailable/unsafe capabilities return `unsupported` or `failed`; Mingle does not send a generic `/compact` prompt, invent a summary, run ordinary tools, bypass the saved permission policy, or silently create a replacement native conversation. See the provider worker's dated research note for primary sources and observed limits.
