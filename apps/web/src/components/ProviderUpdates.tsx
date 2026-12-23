@@ -88,7 +88,8 @@ export function ProviderUpdates({ noticeOnly = false, showNotice = true }: { not
       <header><div><h2>Provider CLI updates</h2><p>Checks use public release metadata. Updates only run after you choose Update.</p></div><Button variant="secondary" disabled={busy !== null} onClick={() => void refresh()}><RefreshCw size={14} /> Check again</Button></header>
       {errors.load ? <p className="provider-updates__error" role="alert">{errors.load}</p> : null}
       {!rows.length ? <p className="provider-updates__muted">Checking cached provider update status…</p> : rows.map((row) => {
-        const managedPinnedRuntime = row.provider === 'antigravity';
+        // The user's own agy CLI has a public release source; only Mingle's pinned runtime lacks one.
+        const managedPinnedRuntime = row.provider === 'antigravity' && !row.source;
         const guidance = row.status === 'available' && row.method === 'unsupported' ? row.instructions?.trim() : undefined;
         const showGuidanceSeparately = guidance && !row.message.includes(guidance);
         return <article className="provider-updates__row" key={row.provider}>

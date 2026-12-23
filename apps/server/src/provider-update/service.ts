@@ -10,12 +10,25 @@ import type { Store } from '../store.ts';
 import type { SessionRuntime } from '../runtime.ts';
 import { errorMessage, redactSecrets } from '../util.ts';
 import { providerExecutable } from '../provider-config.ts';
+import { isManagedAntigravityPath } from '../providers/antigravity/runtime.ts';
 
 const CACHE_MS = 12 * 60 * 60_000;
 const REQUEST_TIMEOUT_MS = 4_000;
 const PROCESS_TIMEOUT_MS = 5 * 60_000;
 const MAX_BODY = 64 * 1024;
-const PINNED_RUNTIME_MESSAGE = 'Antigravity is managed by Mingle at a checksum-pinned ACP version. Update Mingle to change that approved runtime.';
+/** Release metadata includes the full notes and every asset. */
+const MAX_RELEASE_BODY = 1024 * 1024;
+const PINNED_RUNTIME_MESSAGE = 'Antigravity is managed by Mingle at a checksum-pinned version. Update Mingle to change that approved runtime.';
+const AGY_SOURCE = { url: 'https://api.github.com/repos/google-antigravity/antigravity-cli/releases/latest', label: 'GitHub releases (google-antigravity/antigravity-cli)' };
+/** The user's own agy CLI follows Google's public releases; Mingle's managed and standalone runtimes stay pinned. */
+function isAgyCli(executable: string | null | undefined): boolean {
+  return Boolean(executable && /^agy(?:\.exe)?$/i.test(basename(executable)) && !isManagedAntigravityPath(executable));
+}
+function updateSource(provider: Provider, diagnostic?: Pick<ProviderInfo, 'executable' | 'version'>): { url: string; label: string } | undefined {
+  if (provider === 'antigravity') return isAgyCli(diagnostic?.executable) ? AGY_SOURCE : undefined;
+  const npm = npmSource(provider, diagnostic?.version);
+  return npm && { url: `https://registry.npmjs.org/${encodeURIComponent(npm.package)}/latest`, label: npm.label };
+}
 const OPENCODE_V2 = { package: '@opencode/cli', label: 'npm registry (@opencode/cli)' };
 const NPM_SOURCES: Partial<Record<Provider, { package: string; label: string }>> = {
   claude: { package: '@anthropic-ai/claude-code', label: 'npm registry (@anthropic-ai/claude-code, latest channel)' },
@@ -40,7 +53,7 @@ export interface ProviderUpdateServiceOptions {
 function empty(provider: Provider, diagnostic?: ProviderInfo): ProviderUpdateInfo {
   const installedVersion = diagnostic?.version ?? null;
   return { provider, installedVersion, latestVersion: null, source: null, checkedAt: null, status: 'unknown', channel: 'unknown', method: 'unsupported',
-    message: provider === 'antigravity' ? PINNED_RUNTIME_MESSAGE : diagnostic?.executable ? 'A verified public version source or safe update method is unavailable for this installation.' : 'Provider CLI is not detected.' };
+    message: provider === 'antigravity' && diagnostic?.executable && !isAgyCli(diagnostic.executable) ? PINNED_RUNTIME_MESSAGE : diagnostic?.executable ? 'A verified public version source or safe update method is unavailable for this installation.' : 'Provider CLI is not detected.' };
 }
 function compareVersions(a: string, b: string): number | null {
   const parse = (value: string) => value.trim().replace(/^v/i, '').split('.').map((part) => /^\d+$/.test(part) ? Number(part) : NaN);
@@ -59,6 +72,7 @@ function methodFor(provider: Provider, executable: string | null, version: strin
   if (provider === 'claude' && name === 'claude') return 'native';
   if (provider === 'codex' && name === 'codex') return 'native';
   if (provider === 'opencode' && name === 'opencode') return 'native';
+  if (provider === 'antigravity' && isAgyCli(executable)) return 'native';
   return 'unsupported';
 }
 
@@ -123,7 +137,7 @@ export class ProviderUpdateService {
       if (this.updating.has(provider)) return this.updating.get(provider)!;
       if (this.inflight.has(provider)) return persisted
         ? { ...persisted, installedVersion: diagnostic?.version ?? null, status: 'checking', message: 'Checking public release metadata…' }
-        : { ...empty(provider, diagnostic), status: 'checking', source: NPM_SOURCES[provider]?.label ?? null, message: 'Checking public release metadata…' };
+        : { ...empty(provider, diagnostic), status: 'checking', source: updateSource(provider, diagnostic)?.label ?? null, message: 'Checking public release metadata…' };
       if (persisted?.checkedAt && this.now() - Date.parse(persisted.checkedAt) < CACHE_MS) {
         return this.cachedRow(persisted, diagnostic);
       }
@@ -132,10 +146,16 @@ export class ProviderUpdateService {
     return { providers: rows.map((row) => ({ ...row, dismissed: Boolean(row.latestVersion && this.isDismissed(row.provider, row.latestVersion)) })) };
   }
 
+  /** A saved path to a managed Antigravity install does not count as a choice once the user's own agy CLI replaces it. */
+  private configured(provider: Provider, executable: string | null | undefined): string {
+    const preference = providerExecutable(provider, this.store.getSettings());
+    return provider === 'antigravity' && isAgyCli(executable) && preference && isManagedAntigravityPath(resolve(preference)) ? '' : preference;
+  }
+
   private cachedRow(persisted: ProviderUpdateInfo, diagnostic?: ProviderInfo): ProviderUpdateInfo {
     const row = { ...this.recompare(persisted, diagnostic), installedVersion: diagnostic?.version ?? null };
     const sameInstall = persisted.installedVersion === diagnostic?.version && persisted.checkedExecutable === diagnostic?.executable;
-    const configured = providerExecutable(persisted.provider, this.store.getSettings());
+    const configured = this.configured(persisted.provider, diagnostic?.executable);
     if (sameInstall && persisted.method === 'native' && methodFor(persisted.provider, diagnostic?.executable ?? null, diagnostic?.version ?? null, configured) === 'native') return { ...row, method: 'native' };
     const lineage = this.managedLineage(diagnostic);
     if (lineage.managedExecutable) return { ...row, ...lineage, method: process.platform === 'win32' ? 'unsupported' : 'managed',
@@ -150,7 +170,7 @@ export class ProviderUpdateService {
 
   private recompare(info: ProviderUpdateInfo, diagnostic?: ProviderInfo): ProviderUpdateInfo {
     // A pinned runtime has no public CLI release comparison, even when diagnostics have no version.
-    if (info.provider === 'antigravity') return { ...empty(info.provider, diagnostic), checkedAt: info.checkedAt };
+    if (info.provider === 'antigravity' && !isAgyCli(diagnostic?.executable)) return { ...empty(info.provider, diagnostic), checkedAt: info.checkedAt };
     if (!diagnostic?.version) return { ...info, status: 'unknown', method: 'unsupported', message: 'Installed CLI version is unknown; no comparison is available.' };
     if (info.status === 'error' || !info.latestVersion || (['failed', 'updated'].includes(info.status) && info.installedVersion === diagnostic.version)) return info;
     const comparison = compareVersions(diagnostic.version, info.latestVersion);
@@ -180,7 +200,7 @@ export class ProviderUpdateService {
     const provider = diagnostic.id;
     const previous = (this.store.getProviderUpdateChecks() as Record<string, ProviderUpdateInfo>)[provider];
     if (!force && previous?.status !== 'error' && previous?.checkedAt && previous.installedVersion === diagnostic.version
-      && (!NPM_SOURCES[provider] || previous.checkedExecutable === diagnostic.executable && previous.source === npmSource(provider, diagnostic.version)?.label) && this.now() - Date.parse(previous.checkedAt) < CACHE_MS) return { ...this.recompare(previous, diagnostic), installedVersion: diagnostic.version };
+      && (!updateSource(provider, diagnostic) ? !previous.source : previous.checkedExecutable === diagnostic.executable && previous.source === updateSource(provider, diagnostic)?.label) && this.now() - Date.parse(previous.checkedAt) < CACHE_MS) return { ...this.recompare(previous, diagnostic), installedVersion: diagnostic.version };
     const pending = this.inflight.get(provider);
     if (pending) return pending;
     const operation = this.fetchLatest(diagnostic).then((result) => {
@@ -207,12 +227,12 @@ export class ProviderUpdateService {
     const provider = diagnostic.id;
     const lineage = this.managedLineage(diagnostic);
     const base = { ...empty(provider, diagnostic), ...lineage };
-    const registry = npmSource(provider, diagnostic.version);
+    const registry = updateSource(provider, diagnostic);
     if (!registry) return { ...base, checkedAt: new Date(this.now()).toISOString() };
     if (!diagnostic.version) return { ...base, checkedAt: new Date(this.now()).toISOString(), source: registry.label, message: 'Installed CLI version is unknown; no update comparison was made.' };
     const timeout = AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), this.lifecycle.signal]);
     try {
-      const response = await this.fetcher(`https://registry.npmjs.org/${encodeURIComponent(registry.package)}/latest`, { headers: { accept: 'application/json' }, signal: timeout });
+      const response = await this.fetcher(registry.url, { headers: { accept: 'application/json' }, signal: timeout });
       if (!response.ok) {
         await response.body?.cancel().catch(() => {});
         throw new Error(`Public version source returned HTTP ${response.status}.`);
@@ -220,14 +240,15 @@ export class ProviderUpdateService {
       const reader = response.body?.getReader();
       if (!reader) throw new Error('Public version response had no body.');
       const chunks: Uint8Array[] = []; let total = 0;
-      while (true) { const { done, value } = await reader.read(); if (done) break; total += value.byteLength; if (total > MAX_BODY) { await reader.cancel(); throw new Error('Public version response exceeded the size limit.'); } chunks.push(value); }
-      const data = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks))) as { version?: unknown };
-      const latest = typeof data.version === 'string' && /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : null;
+      while (true) { const { done, value } = await reader.read(); if (done) break; total += value.byteLength; if (total > (provider === 'antigravity' ? MAX_RELEASE_BODY : MAX_BODY)) { await reader.cancel(); throw new Error('Public version response exceeded the size limit.'); } chunks.push(value); }
+      const data = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks))) as { version?: unknown; tag_name?: unknown; draft?: unknown; prerelease?: unknown };
+      const reported = provider === 'antigravity' ? (data.draft || data.prerelease ? null : data.tag_name) : data.version;
+      const latest = typeof reported === 'string' && /^\d+\.\d+\.\d+$/.test(reported) ? reported : null;
       if (!latest) throw new Error('Public metadata did not contain a stable release version.');
       const comparison = compareVersions(diagnostic.version, latest);
-      const candidate = methodFor(provider, diagnostic.executable, diagnostic.version, providerExecutable(provider, this.store.getSettings()));
+      const candidate = methodFor(provider, diagnostic.executable, diagnostic.version, this.configured(provider, diagnostic.executable));
       const stableInstalled = !diagnostic.version.includes('-') && !diagnostic.version.includes('+');
-      const method = !stableInstalled || !diagnostic.executable ? 'unsupported' : candidate === 'native' && diagnostic.executable && await this.inspectInstall(provider, diagnostic.executable).catch(() => false) ? 'native' : process.platform === 'win32' ? 'unsupported' : 'managed';
+      const method = !stableInstalled || !diagnostic.executable ? 'unsupported' : candidate === 'native' && diagnostic.executable && await this.inspectInstall(provider, diagnostic.executable).catch(() => false) ? 'native' : process.platform === 'win32' || provider === 'antigravity' ? 'unsupported' : 'managed';
       return { provider, installedVersion: diagnostic.version, checkedExecutable: diagnostic.executable, instructions: this.instructions(provider), latestVersion: latest, source: registry.label, checkedAt: new Date(this.now()).toISOString(),
         status: comparison === null ? 'unknown' : comparison < 0 ? 'available' : comparison === 0 ? 'current' : 'unknown', channel: 'stable', method,
         ...lineage,
@@ -329,7 +350,7 @@ export class ProviderUpdateService {
     if (provider === 'claude') return 'For a native Claude installation, run claude update (it follows your configured stable/latest channel); package-managed installations must use their original package manager.';
     if (provider === 'codex') return 'For a supported native installation, run codex update. For npm installations use npm install -g @openai/codex@latest; otherwise use the original package manager.';
     if (provider === 'opencode') return 'Run opencode upgrade, or update with the package manager originally used to install it.';
-    return 'Update Mingle to change the approved, checksum-pinned Antigravity runtime.';
+    return 'Run agy update, or update with the package manager originally used to install it. The runtime installed from Mingle Settings is checksum-pinned and changes with Mingle updates.';
   }
 
   async close(): Promise<void> {
@@ -355,12 +376,12 @@ export class ProviderUpdateService {
     if (!diagnostic?.executable || !diagnostic.version || diagnostic.version !== expectedVersion) throw new Error('Provider executable or installed version changed. Refresh provider diagnostics and retry.');
     if (diagnostic.executable !== latest.checkedExecutable) throw new Error('Provider installation changed. Check again before updating.');
     if (latest.status !== 'available' || !latest.latestVersion || !['native', 'managed'].includes(latest.method)) throw new Error(latest.message || 'This installation cannot be updated safely from Mingle.');
-    const configuredPreference = providerExecutable(provider, this.store.getSettings());
+    const configuredPreference = this.configured(provider, diagnostic.executable);
     const configured = resolve(configuredPreference || diagnostic.executable);
     if (resolve(diagnostic.executable) !== configured) throw new Error('The configured executable changed since the update check. Refresh diagnostics and retry.');
     const release = this.runtime.reserveProviderMaintenance(provider);
     if (!release) throw conflict('Provider is busy. Wait for its active turn or cleanup to finish.');
-    const args = provider === 'claude' || provider === 'codex' ? ['update'] : provider === 'opencode' ? ['upgrade'] : null;
+    const args = provider === 'claude' || provider === 'codex' || provider === 'antigravity' ? ['update'] : provider === 'opencode' ? ['upgrade'] : null;
     if (latest.method === 'native' && !args) { release(); throw new Error('No supported update command is available for this provider.'); }
     let state: ProviderUpdateInfo = { ...latest, status: 'updating', message: 'Updating the provider CLI.', progress: latest.method === 'managed' ? 'Preparing a private versioned installation…' : 'Starting approved provider update command…' };
     this.updating.set(provider, state); this.changed();
@@ -371,7 +392,7 @@ export class ProviderUpdateService {
         const help = await this.runFixed(diagnostic.executable, ['--help']);
         if (!/^\s*update(?:\s|$)/m.test(help)) throw new Error('This Codex CLI does not advertise native update support. ' + this.instructions(provider));
       }
-      if (providerExecutable(provider, this.store.getSettings()) !== configuredPreference) throw new Error('The configured provider changed during the update check.');
+      if (this.configured(provider, diagnostic.executable) !== configuredPreference) throw new Error('The configured provider changed during the update check.');
       let managed: string | null = null;
       if (latest.method === 'managed') managed = await this.managedExecutable(provider, latest.latestVersion!);
       else await this.runFixed(diagnostic.executable, args!);

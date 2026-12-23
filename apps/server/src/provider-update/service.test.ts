@@ -119,13 +119,54 @@ describe('ProviderUpdateService', () => {
   it('keeps Antigravity pinned-runtime guidance with unknown installed version and makes no registry request', async () => {
     const fetcher = vi.fn();
     const app = harness({ provider: 'antigravity', fetch: fetcher });
-    const noVersion = { ...diagnostic('1.0.0', '/example/antigravity', 'antigravity'), version: null };
+    const noVersion = { ...diagnostic('1.0.0', '/example/agy_acp_server.par', 'antigravity'), version: null };
     app.providers.list.mockResolvedValue([noVersion] as never);
     for (const row of [(await app.service.snapshot()).providers[2], await app.service.checkOne('antigravity'), (await app.service.snapshot()).providers[2]]) {
       expect(row).toMatchObject({ status: 'unknown', installedVersion: null, latestVersion: null, method: 'unsupported', message: expect.stringContaining('checksum-pinned') });
     }
     expect(fetcher).not.toHaveBeenCalled();
     await app.service.close();
+  });
+
+  describe('agy CLI', () => {
+    const agy = '/home/test/.local/bin/agy';
+    const release = (value: Record<string, unknown>) => vi.fn(async (_url: unknown) => new Response(JSON.stringify(value)));
+
+    it('compares with the public GitHub release and runs agy update, ignoring a leftover managed path', async () => {
+      const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; stderr: PassThrough; kill: () => void };
+      child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = vi.fn();
+      const spawn = vi.fn((_file: string, _args: string[]) => { queueMicrotask(() => { app.setInstalled('1.6.3'); child.emit('close', 0); }); return child; });
+      const fetcher = release({ tag_name: '1.6.3', draft: false, prerelease: false });
+      const app = harness({ provider: 'antigravity', version: '1.6.0', executable: agy, fetch: fetcher as never, spawn: spawn as never });
+      app.settings.antigravityExecutable = '/data/providers/antigravity/1.4.1/agy_acp_server.par';
+      expect(await app.service.checkOne('antigravity')).toMatchObject({ status: 'available', latestVersion: '1.6.3', method: 'native', source: expect.stringContaining('google-antigravity') });
+      expect(String(fetcher.mock.calls[0]![0])).toBe('https://api.github.com/repos/google-antigravity/antigravity-cli/releases/latest');
+      expect(await app.service.update('antigravity', '1.6.0')).toMatchObject({ status: 'updated', installedVersion: '1.6.3' });
+      expect(spawn).toHaveBeenCalledWith(agy, ['update'], expect.objectContaining({ shell: false }));
+      expect(app.settings.antigravityExecutable).toBe('/data/providers/antigravity/1.4.1/agy_acp_server.par');
+      await app.service.close();
+    });
+
+    it('does not offer prereleases and leaves a managed or explicitly chosen CLI alone', async () => {
+      const early = harness({ provider: 'antigravity', executable: agy, fetch: release({ tag_name: '1.7.0', prerelease: true }) as never });
+      expect(await early.service.checkOne('antigravity')).toMatchObject({ status: 'error', latestVersion: null });
+      const chosen = harness({ provider: 'antigravity', executable: '/opt/tools/agy', fetch: release({ tag_name: '1.6.3' }) as never });
+      chosen.settings.antigravityExecutable = '/opt/tools/agy';
+      expect(await chosen.service.checkOne('antigravity')).toMatchObject({ status: 'available', method: 'unsupported', instructions: expect.stringContaining('agy update') });
+      const fetcher = release({ tag_name: '1.6.4' });
+      const managed = harness({ provider: 'antigravity', version: '1.6.3', executable: '/data/providers/antigravity/1.6.3/agy', fetch: fetcher as never });
+      expect(await managed.service.checkOne('antigravity')).toMatchObject({ status: 'unknown', source: null, message: expect.stringContaining('checksum-pinned') });
+      expect(fetcher).not.toHaveBeenCalled();
+      await Promise.all([early, chosen, managed].map((app) => app.service.close()));
+    });
+
+    it('checks again after switching from the pinned runtime to the CLI', async () => {
+      const app = harness({ provider: 'antigravity', version: '1.6.0', executable: '/data/providers/antigravity/1.4.1/agy_acp_server.par', fetch: release({ tag_name: '1.6.3' }) as never });
+      await app.service.checkOne('antigravity');
+      app.setDiagnostic('1.6.0', agy);
+      expect(await app.service.checkOne('antigravity')).toMatchObject({ status: 'available', latestVersion: '1.6.3' });
+      await app.service.close();
+    });
   });
 
   it('reports partial public metadata and offline errors without claiming current', async () => {
