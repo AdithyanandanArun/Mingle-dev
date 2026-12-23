@@ -4,22 +4,25 @@ import { access, chmod, lstat, mkdir, mkdtemp, open, rename, rm, writeFile } fro
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { crc32, createInflateRaw } from 'node:zlib';
+import { crc32, createGunzip, createInflateRaw } from 'node:zlib';
 import type { AntigravityInstallState } from '@mingle/contracts';
 import { findAntigravityCli } from './providers/antigravity/runtime.ts';
 import { errorMessage, redactSecrets, truncate } from './util.ts';
 
-// Google's official ACP registry release, pinned locally rather than executing an install script.
-// Archive digests are recorded from dl.google.com; they are Mingle pins, not Google signatures.
-const VERSION = '1.4.1';
-const RELEASES: Record<string, { platform: string; archive: string; sha256: string }> = {
-  'linux-x64': { platform: 'linux', archive: 'linux-x86_64', sha256: '2e37012ceb2a5c7fc7309b6e6596234fb637ee3c62a5199f65d4cbe777871384' },
-  'linux-arm64': { platform: 'linux', archive: 'linux-arm64', sha256: '609336a1c97545487e3ddd55dbd153dc0f40f4e6534486cc1c5f4c0ebb85c2da' },
-  'darwin-arm64': { platform: 'macos', archive: 'darwin-arm64', sha256: 'f9bdd68291ae78c38d2141e63bc86b84e6cc7b9f60f71652c68435a7943deb17' },
-  'darwin-x64': { platform: 'macos', archive: 'darwin-x86_64', sha256: '27e31f096874704f14167b07ef9e84cc77134615ee41d024f7b1c957add85307' },
-  'win32-x64': { platform: 'windows', archive: 'windows-x86_64', sha256: '5f5b7d0328df17c128b2be338d4567b0d24e56ace8196e88794fec37d1372554' },
-  'win32-arm64': { platform: 'windows', archive: 'windows-arm64', sha256: '24c52bbc12aae20f55eb53d373669412d95a9c44fd59be4ea4e355918b91fbf7' },
+// Google's official agy CLI release, pinned locally rather than executing an install script. Unlike the older standalone
+// ACP runtime (last pinned at 1.4.1), it advertises the full model catalog, steering, native compaction and quota.
+// Archive digests are recorded from the GitHub release; they are Mingle pins, not Google signatures.
+export const ANTIGRAVITY_MANAGED_VERSION = '1.6.3';
+const VERSION = ANTIGRAVITY_MANAGED_VERSION;
+const RELEASES: Record<string, { archive: string; sha256: string }> = {
+  'linux-x64': { archive: 'agy_cli_linux_x64.tar.gz', sha256: '1896de6a1430d1d3d2441dacba76750fa1c525186acb7bdba4fd1a17d727417d' },
+  'linux-arm64': { archive: 'agy_cli_linux_arm64.tar.gz', sha256: '5706f8bdf8214035790e93fd4c334a330c139fe1b1812ec56eb41c0d322e6fac' },
+  'darwin-arm64': { archive: 'agy_cli_mac_arm64.tar.gz', sha256: 'fd90cfb16d0d9b8a5c30941f87bbcab8abe88435bc020593df910b56254d785e' },
+  'darwin-x64': { archive: 'agy_cli_mac_x64.tar.gz', sha256: '15081ec762ded9a3557a212fe5940aed6ebe2324d3f1b3a8c4a1adcb5de00f64' },
+  'win32-x64': { archive: 'agy_cli_windows_x64.zip', sha256: '787610eb8fa90c3ec56aa55d195431872d2152378c99fdbe8ff2e1e1e103c783' },
+  'win32-arm64': { archive: 'agy_cli_windows_arm64.zip', sha256: '73d964511550319859c17a39c010739e93f5702d41f680615c169a6a67a673ee' },
 };
+const TAR_BLOCK = 512;
 const MAX_ARCHIVE_BYTES = 400 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 1536 * 1024 * 1024;
 interface InstallJob { running: boolean; error: string | null; controller: AbortController; settled?: Promise<void> }
@@ -30,18 +33,15 @@ export interface AntigravityDetection { env?: NodeJS.ProcessEnv; home?: string }
 
 function release() { return RELEASES[`${process.platform}-${process.arch}`]; }
 export function antigravityRuntimeDirectory(dataDir: string): string { return join(dataDir, 'providers', 'antigravity', VERSION); }
-export function antigravityRuntimeFilenames(): [string, string] {
-  return process.platform === 'win32' ? ['agy_acp_server.exe', 'localharness_external.exe'] : ['agy_acp_server.par', 'localharness_external'];
-}
+export function antigravityRuntimeFilename(): string { return process.platform === 'win32' ? 'agy.exe' : 'agy'; }
+function managedExecutable(dataDir: string): string { return join(antigravityRuntimeDirectory(dataDir), antigravityRuntimeFilename()); }
 
 async function installed(dataDir: string): Promise<boolean> {
   try {
-    await Promise.all(antigravityRuntimeFilenames().map(async (name) => {
-      const path = join(antigravityRuntimeDirectory(dataDir), name);
-      const info = await lstat(path);
-      if (!info.isFile() || !info.size) throw new Error('Runtime is not a nonempty regular file.');
-      await access(path, process.platform === 'win32' ? constants.R_OK : constants.X_OK);
-    }));
+    const path = managedExecutable(dataDir);
+    const info = await lstat(path);
+    if (!info.isFile() || !info.size) throw new Error('Runtime is not a nonempty regular file.');
+    await access(path, process.platform === 'win32' ? constants.R_OK : constants.X_OK);
     return true;
   }
   catch { return false; }
@@ -49,16 +49,15 @@ async function installed(dataDir: string): Promise<boolean> {
 
 export async function antigravityInstallState(dataDir: string, detection: AntigravityDetection = {}): Promise<AntigravityInstallState> {
   const job = jobs.get(dataDir);
-  // A detected agy CLI is the preferred runtime: it advertises the full authorized catalog,
-  // including Claude models, so a managed 1.4.1 install must not replace or hide it.
+  // The user's own agy CLI is the preferred runtime, so a managed install must not replace or hide it.
   const cli = await findAntigravityCli(detection.env, detection.home);
   if (cli) return { supported: Boolean(release()), version: ANTIGRAVITY_CLI_VERSION,
     state: job?.running ? 'installing' : 'installed', executable: cli.path, error: null };
   const exists = await installed(dataDir);
   return { supported: Boolean(release()), version: VERSION,
     state: job?.running ? 'installing' : exists ? 'installed' : job?.error ? 'error' : 'not-installed',
-    executable: exists ? join(antigravityRuntimeDirectory(dataDir), antigravityRuntimeFilenames()[0]) : null,
-    error: job?.error ?? (!release() ? 'Automatic installation is unavailable on this platform. Set a Google Antigravity ACP executable in Settings.' : null) };
+    executable: exists ? managedExecutable(dataDir) : null,
+    error: job?.error ?? (!release() ? 'Automatic installation is unavailable on this platform. Set the path to Google’s agy CLI in Settings.' : null) };
 }
 
 async function readAt(file: Awaited<ReturnType<typeof open>>, offset: number, length: number): Promise<Buffer> {
@@ -72,8 +71,45 @@ async function readAt(file: Awaited<ReturnType<typeof open>>, offset: number, le
   return data;
 }
 
-/** Extract exactly the two pinned runtime filenames. No archive paths become filesystem paths. */
-async function unpack(archive: string, destination: string, signal: AbortSignal): Promise<void> {
+/** Passes through the body of a tar holding exactly one regular file with the expected name; anything else is an error. */
+function singleTarEntry(expectedName: string): Transform {
+  let header: Buffer | null = Buffer.alloc(0);
+  let remaining = 0;
+  const field = (block: Buffer, start: number, length: number): string => block.toString('latin1', start, start + length).replace(/\0.*$/s, '').trim();
+  return new Transform({
+    transform(chunk: Buffer, _encoding, next) {
+      let data = chunk;
+      if (header) {
+        header = Buffer.concat([header, data]);
+        if (header.length < TAR_BLOCK) { next(); return; }
+        const block = header.subarray(0, TAR_BLOCK);
+        data = header.subarray(TAR_BLOCK);
+        header = null;
+        const size = field(block, 124, 12); const checksum = field(block, 148, 8);
+        const sum = block.reduce((total, byte, index) => total + (index >= 148 && index < 156 ? 32 : byte), 0);
+        if (!/^[0-7]+$/.test(checksum) || Number.parseInt(checksum, 8) !== sum) { next(new Error('Invalid Antigravity TAR header.')); return; }
+        if (field(block, 0, 100) !== expectedName || field(block, 345, 155) || !['0', ''].includes(field(block, 156, 1))) { next(new Error('Unexpected Antigravity runtime entry.')); return; }
+        remaining = /^[0-7]+$/.test(size) ? Number.parseInt(size, 8) : 0;
+        if (!remaining || remaining > MAX_EXPANDED_BYTES) { next(new Error('Unexpected Antigravity runtime size.')); return; }
+      }
+      const body = data.subarray(0, remaining);
+      remaining -= body.length;
+      // Only zero padding may follow the single entry.
+      if (data.subarray(body.length).some((byte) => byte !== 0)) { next(new Error('Unexpected Antigravity archive contents.')); return; }
+      next(null, body);
+    },
+    flush(next) { next(header || remaining ? new Error('The Antigravity archive is truncated.') : null); },
+  });
+}
+
+/** Extracts the one runtime executable to a path Mingle chooses. No archive path becomes a filesystem path. */
+export async function unpackAntigravityArchive(archive: string, output: string, signal: AbortSignal): Promise<void> {
+  if (archive.endsWith('.zip')) await unpackZip(archive, output, signal);
+  else await pipeline(createReadStream(archive), createGunzip(), singleTarEntry('antigravity'), createWriteStream(output, { flags: 'wx', mode: 0o600 }), { signal });
+  await chmod(output, 0o755);
+}
+
+async function unpackZip(archive: string, output: string, signal: AbortSignal): Promise<void> {
   const file = await open(archive, 'r');
   try {
     const size = (await file.stat()).size;
@@ -87,9 +123,9 @@ async function unpack(archive: string, destination: string, signal: AbortSignal)
     const count = tail.readUInt16LE(end + 10);
     const centralSize = tail.readUInt32LE(end + 12);
     const centralOffset = tail.readUInt32LE(end + 16);
-    if (count !== 2 || tail.readUInt16LE(end + 8) !== count || centralSize > 65536 || centralOffset + centralSize > size - tailLength + end) throw new Error('Unexpected Antigravity ZIP contents.');
+    if (count !== 1 || tail.readUInt16LE(end + 8) !== count || centralSize > 65536 || centralOffset + centralSize > size - tailLength + end) throw new Error('Unexpected Antigravity ZIP contents.');
     const central = await readAt(file, centralOffset, centralSize);
-    const expected = new Set<string>(antigravityRuntimeFilenames());
+    const expected = new Set<string>(['antigravity.exe']);
     let offset = 0; let totalExpanded = 0;
     for (let index = 0; index < count; index++) {
       signal.throwIfAborted();
@@ -122,11 +158,10 @@ async function unpack(archive: string, destination: string, signal: AbortSignal)
         actualChecksum = crc32(chunk, actualChecksum); next(null, chunk);
       } });
       const source = createReadStream(archive, { start, end: start + compressed - 1 });
-      const output = createWriteStream(join(destination, name), { flags: 'wx', mode: 0o600 });
-      if (method === 8) await pipeline(source, createInflateRaw(), verify, output, { signal });
-      else await pipeline(source, verify, output, { signal });
+      const target = createWriteStream(output, { flags: 'wx', mode: 0o600 });
+      if (method === 8) await pipeline(source, createInflateRaw(), verify, target, { signal });
+      else await pipeline(source, verify, target, { signal });
       if (bytes !== expanded || actualChecksum !== checksum) throw new Error('Antigravity runtime failed ZIP integrity checks.');
-      await chmod(join(destination, name), 0o755);
     }
     if (expected.size || offset !== central.length) throw new Error('Antigravity archive is incomplete.');
   } finally { await file.close(); }
@@ -139,9 +174,12 @@ async function downloadAndInstall(dataDir: string, signal: AbortSignal): Promise
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const temporary = await mkdtemp(join(parent, '.install-'));
   try {
-    const archive = join(temporary, 'runtime.zip');
-    const url = `https://dl.google.com/agy-extensions/releases/${selected.platform}/agy-acp-server-${VERSION}-${selected.archive}.zip`;
-    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]) });
+    const archive = join(temporary, selected.archive);
+    const url = `https://github.com/google-antigravity/antigravity-cli/releases/download/${VERSION}/${selected.archive}`;
+    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]) });
+    // GitHub serves release assets from its own storage host. The digest below is what establishes the contents.
+    const served = new URL(response.url || url);
+    if (served.protocol !== 'https:' || !/^(?:github\.com|[a-z0-9-]+\.githubusercontent\.com)$/.test(served.hostname)) throw new Error('The Antigravity download was redirected to an unexpected host.');
     if (!response.ok || !response.body) throw new Error(`Google runtime download failed (${response.status}).`);
     if (Number(response.headers.get('content-length') ?? 0) > MAX_ARCHIVE_BYTES) throw new Error('Google runtime archive exceeds the download limit.');
     let bytes = 0; const hash = createHash('sha256');
@@ -152,15 +190,15 @@ async function downloadAndInstall(dataDir: string, signal: AbortSignal): Promise
     } });
     await pipeline(Readable.fromWeb(response.body), limit, createWriteStream(archive, { flags: 'wx', mode: 0o600 }), { signal });
     if (hash.digest('hex') !== selected.sha256) throw new Error('Antigravity archive checksum mismatch. No runtime was installed.');
-    await unpack(archive, temporary, signal);
+    await unpackAntigravityArchive(archive, join(temporary, antigravityRuntimeFilename()), signal);
     await rm(archive);
     await writeFile(join(temporary, 'release.json'), JSON.stringify({ version: VERSION, url, archiveSha256: selected.sha256 }) + '\n', { mode: 0o600 });
     // Atomic publish: an incomplete install never becomes the selected runtime.
-    if (await installed(dataDir)) return join(antigravityRuntimeDirectory(dataDir), antigravityRuntimeFilenames()[0]);
+    if (await installed(dataDir)) return managedExecutable(dataDir);
     signal.throwIfAborted();
     await rm(antigravityRuntimeDirectory(dataDir), { recursive: true, force: true });
     await rename(temporary, antigravityRuntimeDirectory(dataDir));
-    return join(antigravityRuntimeDirectory(dataDir), antigravityRuntimeFilenames()[0]);
+    return managedExecutable(dataDir);
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }
 
@@ -174,7 +212,7 @@ export async function startAntigravityInstall(dataDir: string, onInstalled: (exe
   job.settled = (async () => {
     const exists = await installed(dataDir);
     job.controller.signal.throwIfAborted();
-    return exists ? join(antigravityRuntimeDirectory(dataDir), antigravityRuntimeFilenames()[0]) : downloadAndInstall(dataDir, job.controller.signal);
+    return exists ? managedExecutable(dataDir) : downloadAndInstall(dataDir, job.controller.signal);
   })().then((executable) => {
     if (!job.controller.signal.aborted) onInstalled(executable);
   }).catch((error) => {

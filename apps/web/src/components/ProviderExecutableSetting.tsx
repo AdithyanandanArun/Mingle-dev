@@ -5,7 +5,7 @@ import '../styles/provider-executable.css';
 
 type ExecutableKey = 'claudeExecutable' | 'codexExecutable' | 'antigravityExecutable' | 'opencodeExecutable';
 const KEYS: Record<Provider, ExecutableKey> = { claude: 'claudeExecutable', codex: 'codexExecutable', antigravity: 'antigravityExecutable', opencode: 'opencodeExecutable' };
-const COMMANDS: Record<Provider, string> = { claude: 'claude', codex: 'codex', antigravity: 'agy_acp_server.par', opencode: 'opencode' };
+const COMMANDS: Record<Provider, string> = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' };
 export const executableSetting = (provider: Provider): ExecutableKey => KEYS[provider];
 
 export function ProviderExecutableSetting({ provider, settings, disabled, onSave }: {
@@ -47,7 +47,7 @@ export function ProviderExecutableSetting({ provider, settings, disabled, onSave
     <div className="provider-executable__actions">
       {saved || draft.trim() ? <button type="button" className="link-btn" disabled={busy} onClick={() => void save('')}>Use automatic detection</button>
         : provider.executable ? <button type="button" className="link-btn" disabled={busy} onClick={() => { setDraft(provider.executable!); setSavedNotice(false); }}>Use detected path</button> : null}
-      {provider.id === 'antigravity' ? <span>Keep the native harness beside this executable.</span> : null}
+      {provider.id === 'antigravity' ? <span>A standalone ACP runtime also needs its native harness beside it.</span> : null}
     </div>
   </form>;
 }

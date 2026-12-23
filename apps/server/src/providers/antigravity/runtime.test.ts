@@ -55,6 +55,14 @@ describe('Antigravity runtime resolution', () => {
     expect(await resolveAntigravity(settings(explicitCli), env, home)).toEqual({ ok: true, executable: { path: explicitCli, companion: null } });
   });
 
+  it('treats a managed agy install like any other managed runtime', async () => {
+    const home = await root();
+    const managed = await executableFile(join(await root(), 'providers', 'antigravity', '1.6.3', cliName));
+    expect(await resolveAntigravity(settings(managed), env, home)).toEqual({ ok: true, executable: { path: managed, companion: null } });
+    const cliPath = await cli(home);
+    expect(await resolveAntigravity(settings(managed), env, home)).toEqual({ ok: true, executable: { path: cliPath, companion: null } });
+  });
+
   it('falls back to the managed 1.4.1 runtime when the CLI is absent', async () => {
     const home = await root();
     const managed = await acpPair(join(await root(), 'providers', 'antigravity', '1.4.1'));

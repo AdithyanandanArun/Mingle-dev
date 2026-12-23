@@ -31,7 +31,7 @@ import type { ProjectIntelligenceService } from './project-intelligence/service.
 import type { RepositoryService } from './repository/service.ts';
 import type { GroupService } from './groups/service.ts';
 import type { BrowserService } from './browser/service.ts';
-import { antigravityInstallState, startAntigravityInstall } from './antigravity-install.ts';
+import { ANTIGRAVITY_MANAGED_VERSION, antigravityInstallState, startAntigravityInstall } from './antigravity-install.ts';
 import { antigravityAuthState, cancelAntigravityAuth, startAntigravityAuth } from './antigravity-auth.ts';
 import type { AttachmentService } from './attachments/service.ts';
 import type { AccountService } from './account/service.ts';
@@ -884,7 +884,7 @@ export function buildRouter(s: Services) {
           if (previousExecutable !== executable) cancelAntigravityAuth(s.config.dataDir);
           s.store.updateSettings({ antigravityExecutable: executable });
         }
-        s.store.recordEvent({ type: 'provider.installed', summary: 'Antigravity runtime installed', payload: { provider: 'antigravity', version: '1.4.1' } });
+        s.store.recordEvent({ type: 'provider.installed', summary: 'Antigravity runtime installed', payload: { provider: 'antigravity', version: ANTIGRAVITY_MANAGED_VERSION } });
       });
       s.providers.invalidate();
       touch();

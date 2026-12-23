@@ -228,14 +228,14 @@ export function AntigravityRuntimeSetup({ providerInfo, onProviderChanged }: { p
   const shownInstallError = install?.error ?? null;
 
   return <section className="agy-runtime" aria-labelledby="agy-runtime-title">
-    <div className="agy-runtime__head"><div><h3 id="agy-runtime-title">Antigravity runtime</h3><p>Use the managed ACP runtime or set the path to Google’s agy CLI above.</p></div>
+    <div className="agy-runtime__head"><div><h3 id="agy-runtime-title">Antigravity runtime</h3><p>Mingle uses your installed agy CLI, or can install a pinned copy of it here.</p></div>
       {install?.state === 'installing' ? <Spinner label="Installing Antigravity runtime" /> : null}
     </div>
     {loading && !install ? <p className="agy-runtime__meta">Checking installation status…</p> : null}
     {install ? <>
       <p className="agy-runtime__meta"><strong>{stateLabel}</strong>{install.version ? ` · ${install.version}` : ''}</p>
       {install.executable ? <code className="agy-runtime__path">{install.executable}</code> : null}
-      {cliRuntime ? <p className="agy-runtime__meta" role="status">The installed agy CLI is used instead of the managed 1.4.1 runtime because it exposes the full authorized model catalog, including Claude models.</p> : null}
+      {cliRuntime ? <p className="agy-runtime__meta" role="status">Mingle uses the agy CLI already installed on this computer. Update it from Provider CLI updates.</p> : null}
       {install.state === 'installed' && providerInfo?.reason ? <p className="agy-runtime__meta" role="status">Provider check: {providerInfo.reason}</p> : null}
       {install.error ? <p className="agy-runtime__error" role="alert">{install.error}</p> : null}
       {!install.supported ? <p className="agy-runtime__meta">Managed installation is not supported on this platform.</p> : null}
