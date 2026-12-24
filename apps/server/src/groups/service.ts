@@ -3814,6 +3814,7 @@ ${task ? `Task ${task.id}: ${task.title}\nAcceptance: ${task.acceptanceCriteria}
             const unfinished = task.dependsOn.some((dependency) => this.store.getTask(dependency)?.status !== 'done');
             if (unfinished) continue;
             const completedTask = this.store.updateTask(task.id, { status: 'done' });
+            this.tasks.cascade(completedTask, 'review');
             this.store.recordEvent({ projectId: task.projectId, sessionId: task.sessionId, type: 'task.done',
               summary: `Full-access group request completed: ${completedTask.title}`, payload: { taskId: task.id, from: 'review', to: 'done' } });
           }
