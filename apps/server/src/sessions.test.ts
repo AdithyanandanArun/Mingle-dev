@@ -24,6 +24,18 @@ describe('session creation', () => {
     expect(t.app.store.getSession(explicit.id)).toMatchObject({ name: 'Session 1', nameSource: 'manual' });
   });
 
+  it('never reuses a generated number after archiving or between concurrent creations', async () => {
+    const { tmpDir } = await import('./test-utils.ts');
+    const t = await boot({ exampleWorkspace: false });
+    const project = (await t.api('POST', '/api/projects', { name: 'plain', path: tmpDir() })).json;
+    const create = async () => (await t.api('POST', '/api/sessions', { projectId: project.id })).json;
+    const first = await create();
+    const concurrent = await Promise.all([create(), create()]);
+    expect([first, ...concurrent].map((s) => s.name).sort()).toEqual(['Session 1', 'Session 2', 'Session 3']);
+    t.app.store.archiveSession(first.id);
+    expect((await create()).name).toBe('Session 4');
+  });
+
   it('backfills eligible legacy placeholders without changing recency and protects a later rename', async () => {
     const t = await boot();
     const s = await session(t);

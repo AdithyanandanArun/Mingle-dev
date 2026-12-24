@@ -26,6 +26,7 @@ const consoleLog: Logger = (level, message, detail) => {
 /** Project and session lifecycle: canonical paths, worktree isolation, archival. */
 export class WorkspaceService {
   private readonly preparing = new Map<string, number>();
+  private readonly reservedNumbers = new Map<string, number>();
   constructor(private readonly store: Store, private readonly dataDir: string, private readonly runtime: RuntimeLike,
     private readonly getProviders: () => ProviderInfo[] | null = () => null, private readonly log: Logger = consoleLog) {}
 
@@ -103,11 +104,18 @@ export class WorkspaceService {
     }
   }
 
+  /** Numbers never repeat: archived sessions still count, and concurrent creations each reserve their own. */
+  private nextSessionName(projectId: string): string {
+    const next = Math.max(this.store.countProjectSessions(projectId), this.reservedNumbers.get(projectId) ?? 0) + 1;
+    this.reservedNumbers.set(projectId, next);
+    return `Session ${next}`;
+  }
+
   private async prepareSession(input: CreateSession, project: Project, child: { parentSessionId?: string; worktreePath?: string; branch?: string | null } = {}): Promise<Session> {
     const settings = this.store.getSettings();
     const provider = input.provider ?? settings.defaultProvider;
     const model = input.model ?? defaultModel(provider, settings);
-    const name = input.name ?? `Session ${this.store.listSessions(project.id).length + 1}`;
+    const name = input.name ?? this.nextSessionName(project.id);
     const { effort, policy, serviceTier } = resolveRunConfig(this.getProviders()?.find((row) => row.id === provider), {
       provider, model, effort: input.effort ?? settings.defaultEffort, policy: input.policy ?? settings.defaultPolicy,
       serviceTier: input.serviceTier ?? settings.defaultServiceTier ?? 'standard',
