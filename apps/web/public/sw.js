@@ -22,6 +22,14 @@ const PRECACHE = [
   '/icons/mingle-maskable-512.png',
 ];
 
+/** The hashed bundles the built shell loads; without them the offline page is blank. */
+async function shellBundles(shell) {
+  const document = await shell.match(SHELL_URL);
+  if (!document) return [];
+  const html = await document.text();
+  return Array.from(html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g), (match) => match[1]);
+}
+
 /** Paths that carry private workspace or live transport data and must always reach the server. */
 function isPrivatePath(pathname) {
   return pathname === '/api' || pathname.startsWith('/api/') || pathname === '/ws' || pathname.startsWith('/ws/');
@@ -64,7 +72,7 @@ self.addEventListener('install', (event) => {
     const shell = await caches.open(SHELL_CACHE);
     await shell.addAll([SHELL_URL]);
     const assets = await caches.open(ASSET_CACHE);
-    await assets.addAll(PRECACHE);
+    await assets.addAll(PRECACHE.concat(await shellBundles(shell)));
     await self.skipWaiting();
   })());
 });

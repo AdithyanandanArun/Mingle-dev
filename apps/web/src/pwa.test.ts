@@ -118,6 +118,17 @@ describe('app-shell worker', () => {
     expect(shell.put.mock.calls[0]![0]).toBe('/');
   });
 
+  it('precaches the bundles the built shell references', async () => {
+    const { listeners, stores, caches } = loadWorker();
+    const shell = await caches.open('mingle-shell-v1-documents');
+    shell.match.mockResolvedValue({ text: async () => '<script type="module" src="/assets/index-a1.js"></script><link rel="stylesheet" href="/assets/index-b2.css"><img src="https://example.com/assets/x.png">' });
+    const install = fetchEvent('/', 'navigate');
+    listeners.get('install')!(install);
+    await install.waitUntil.mock.calls[0]![0];
+    const precached = stores.get('mingle-shell-v1-assets')!.addAll.mock.calls[0]![0] as string[];
+    expect(precached.filter((path) => path.includes('assets/'))).toEqual(['/assets/index-a1.js', '/assets/index-b2.css']);
+  });
+
   it('does not replace the offline shell with a file opened as a page', async () => {
     const { listeners, stores, response } = loadWorker();
     response.headers = new Headers({ 'content-type': 'image/png' });
