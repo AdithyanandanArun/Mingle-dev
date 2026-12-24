@@ -4104,6 +4104,7 @@ ${task ? `Task ${task.id}: ${task.title}\nAcceptance: ${task.acceptanceCriteria}
       const current = this.store.getTask(task.id);
       if (!current || current.status !== 'review') throw conflict('The task changed before it could be accepted.');
       const next = this.store.updateTask(current.id, { status: 'done' });
+      this.tasks.cascade(next, current.status);
       this.repo.acceptAssignment(assignment.id, verificationSummary);
       this.repo.updateMilestonesForAssignment(assignment.id, 'completed', verificationSummary);
       this.repo.insertMessage({ groupId: group.id, senderMemberId: member.id, recipients: [assignment.toMemberId], kind: 'status',

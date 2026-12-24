@@ -41,6 +41,7 @@ it('merges a local worker branch into the group integration worktree before full
   const worker = current.members.find((member) => member.sessionId !== anchor.json.id)!;
   let taskId: string | null = null;
   let accepted: unknown;
+  let dependentId = '';
   t.fake.script = async (options, emit) => {
     const snapshot = t.app.groups.get(created.json.group.id);
     const member = snapshot.members.find((candidate) => candidate.sessionId === options.session.id)!;
@@ -55,6 +56,8 @@ it('merges a local worker branch into the group integration worktree before full
           objective: 'Create feature.txt with the requested content.', acceptanceCriteria: 'feature.txt contains the requested line.',
           scope: ['feature.txt'], dependsOn: [], inputArtifacts: [] }) as { taskId: string };
         taskId = assigned.taskId;
+        dependentId = (await t.api<any>('POST', '/api/tasks', { projectId: project.json.id, title: 'Document the feature', dependsOn: [taskId] })).json.id;
+        expect(t.app.store.getTask(dependentId)?.status).toBe('blocked');
       } else {
         accepted = await t.app.groups.acceptTask(context, { taskId, verificationSummary: 'I inspected the merged feature and verified its contents.' });
       }
@@ -79,6 +82,7 @@ it('merges a local worker branch into the group integration worktree before full
   expect(accepted).toMatchObject({ taskId, status: 'done', acceptedBy: 'orchestrator', workerBranch: expect.any(String),
     integrationBranch: 'main', merged: true, integrationPush: { branch: 'main', commitSha: expect.any(String) } });
   expect(t.app.store.getTask(taskId!)?.status).toBe('done');
+  expect(t.app.store.getTask(dependentId)?.status).toBe('ready');
   expect(readFileSync(path.join(projectPath, 'feature.txt'), 'utf8')).toBe('merged from the local worker\n');
   const integrationHead = runGit(projectPath, 'rev-parse', 'HEAD').trim();
   expect(runGit(origin, 'rev-parse', 'refs/heads/main').trim()).toBe(integrationHead);
