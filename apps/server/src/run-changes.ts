@@ -184,9 +184,13 @@ async function writeTree(cwd: string, entries: Map<string, { mode: string; oid: 
   return write(root);
 }
 
+function unavailableBecause(reason: string | undefined): string {
+  return reason ? `Workspace changes are unavailable because ${reason}.` : NOTICE;
+}
+
 /** Compare complete captured trees; all counts describe the full diff even when returned files or patch are capped. */
 export async function compareRunTrees(cwd: string, before: RunTreeSnapshot, after: RunTreeSnapshot): Promise<RunChanges> {
-  if (before.status !== 'available' || after.status !== 'available' || !before.tree || !after.tree || before.repoRoot !== after.repoRoot || before.scopeRoot !== after.scopeRoot) return unavailableRunChanges(NOTICE);
+  if (before.status !== 'available' || after.status !== 'available' || !before.tree || !after.tree || before.repoRoot !== after.repoRoot || before.scopeRoot !== after.scopeRoot) return unavailableRunChanges(unavailableBecause(before.reason ?? after.reason));
   try {
     const info = await repoInfo(cwd);
     if (!info.isRepo || !info.topLevel || await fsp.realpath(info.topLevel) !== before.repoRoot || await fsp.realpath(cwd) !== before.scopeRoot) return unavailableRunChanges(NOTICE);
