@@ -36,7 +36,9 @@ async function cacheNavigation(event) {
   const cache = await caches.open(SHELL_CACHE);
   try {
     const response = await fetch(event.request);
-    if (response.ok) await cache.put(SHELL_URL, response.clone());
+    // Only an HTML document can stand in for the app offline; a navigation to a file must not replace it.
+    const isDocument = (response.headers.get('content-type') || '').startsWith('text/html');
+    if (response.ok && isDocument) await cache.put(SHELL_URL, response.clone());
     return response;
   } catch {
     const cached = await cache.match(SHELL_URL);

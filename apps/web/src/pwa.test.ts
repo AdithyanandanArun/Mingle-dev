@@ -31,7 +31,7 @@ function loadWorker() {
     async keys() { return [...stores.keys()]; },
     async delete(name: string) { return stores.delete(name); },
   };
-  const response = { ok: true, type: 'basic', clone() { return this; } };
+  const response = { ok: true, type: 'basic', headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }), clone() { return this; } };
   const fetch = vi.fn(async () => response);
   const self = {
     location: { origin: 'http://127.0.0.1:4310' },
@@ -116,6 +116,15 @@ describe('app-shell worker', () => {
     const shell = stores.get('mingle-shell-v1-documents')!;
     expect(shell.put).toHaveBeenCalledOnce();
     expect(shell.put.mock.calls[0]![0]).toBe('/');
+  });
+
+  it('does not replace the offline shell with a file opened as a page', async () => {
+    const { listeners, stores, response } = loadWorker();
+    response.headers = new Headers({ 'content-type': 'image/png' });
+    const request = fetchEvent('http://127.0.0.1:4310/mingle-icon.png', 'navigate');
+    listeners.get('fetch')!(request);
+    await request.respondWith.mock.calls[0]![0];
+    expect(stores.get('mingle-shell-v1-documents')!.put).not.toHaveBeenCalled();
   });
 
   it('precaches install assets and removes caches from earlier shell versions', async () => {
