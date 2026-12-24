@@ -20,6 +20,8 @@ export interface RunTreeSnapshot {
   scopeRoot: string | null;
   tree: string | null;
   capturedAt: string;
+  /** Why an unavailable snapshot could not be captured, when the cause is a known one. */
+  reason?: string;
 }
 
 export function unavailableRunChanges(notice: string): RunChanges {
@@ -29,8 +31,21 @@ export function unavailableRunChanges(notice: string): RunChanges {
   };
 }
 
-function unavailableSnapshot(): RunTreeSnapshot {
-  return { status: 'unavailable', repoRoot: null, scopeRoot: null, tree: null, capturedAt: nowIso() };
+// Only fixed sentences reach the UI: raw errors can carry file paths.
+const REASONS: Record<string, string> = {
+  'file count limit': `the folder has more than ${MAX_FILES.toLocaleString('en-US')} files to snapshot`,
+  'file size limit': 'a file is larger than 10 MB',
+  'total size limit': 'the files add up to more than 100 MB',
+  'capture time limit': 'the snapshot took longer than 15 seconds',
+  'submodule snapshots are unsupported': 'Git submodules are not supported',
+  'unmerged index entry': 'there are unresolved merge conflicts',
+  'unsupported workspace entry': 'the folder contains a nested repository or special file',
+  'file changed before read': 'files were changing during the snapshot',
+  'file changed while reading': 'files were changing during the snapshot',
+};
+
+function unavailableSnapshot(reason?: string): RunTreeSnapshot {
+  return { status: 'unavailable', repoRoot: null, scopeRoot: null, tree: null, capturedAt: nowIso(), ...(reason ? { reason } : {}) };
 }
 
 function deniedPath(file: string): boolean {
@@ -55,7 +70,7 @@ export async function captureRunTree(cwd: string): Promise<RunTreeSnapshot> {
   const started = Date.now();
   try {
     const info = await repoInfo(cwd);
-    if (!info.isRepo || !info.topLevel) return unavailableSnapshot();
+    if (!info.isRepo || !info.topLevel) return unavailableSnapshot('this folder is not a Git repository');
     const repoRoot = await fsp.realpath(info.topLevel);
     const scopeRoot = await fsp.realpath(cwd);
     if (!inside(repoRoot, scopeRoot)) return unavailableSnapshot();
@@ -136,8 +151,8 @@ export async function captureRunTree(cwd: string): Promise<RunTreeSnapshot> {
     const tree = await writeTree(scopeRoot, entries, started);
     checkCaptureTime(started);
     return { status: 'available', repoRoot, scopeRoot, tree, capturedAt: nowIso() };
-  } catch {
-    return unavailableSnapshot();
+  } catch (error) {
+    return unavailableSnapshot(error instanceof Error ? REASONS[error.message] : undefined);
   }
 }
 
