@@ -255,7 +255,9 @@ let cancelScheduledRefresh: () => void = () => undefined;
 let toastSeq = 1;
 let pendingInput = '';
 let pendingResize: { cols: number; rows: number } | null = null;
-let abandonedStarts = 0;
+let terminalStartSeq = 0;
+/** The one start request whose replies still matter; replies to any other are stale. */
+let terminalStartId: string | null = null;
 let started = false;
 
 const stripAnsi = (v: string): string => v.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '').trim();
@@ -445,7 +447,7 @@ export const useMingle = create<MingleState>((set, get) => {
       set({ terminal: { ...t, status: 'lost', terminalId: null } });
     }
     pendingInput = '';
-    abandonedStarts = 0;
+    terminalStartId = null;
   };
 
   const scheduleReconnect = (): void => {
@@ -509,7 +511,7 @@ export const useMingle = create<MingleState>((set, get) => {
         break;
       }
       case 'terminal.error': {
-        if (abandonedStarts > 0) { abandonedStarts--; break; }
+        if (ev.requestId && ev.requestId !== terminalStartId) break;
         const terminal = get().terminal;
         if (terminal.status === 'starting') {
           set({ terminal: { ...terminal, status: 'lost', terminalId: null, exitCode: -1, note: ev.message } });
@@ -520,9 +522,8 @@ export const useMingle = create<MingleState>((set, get) => {
       }
       case 'terminal.ready': {
         const t = get().terminal;
-        if (abandonedStarts > 0 || t.status !== 'starting') {
+        if (ev.requestId !== terminalStartId || t.status !== 'starting') {
           // A start we already gave up on (restart/stop while starting): release the orphaned PTY.
-          abandonedStarts = Math.max(0, abandonedStarts - 1);
           send({ type: 'terminal.stop', terminalId: ev.terminalId });
           break;
         }
@@ -545,8 +546,6 @@ export const useMingle = create<MingleState>((set, get) => {
         const t = get().terminal;
         if (t.terminalId === ev.terminalId) {
           set({ terminal: { ...t, status: t.status === 'starting' ? 'lost' : 'exited', exitCode: ev.exitCode } });
-        } else if (abandonedStarts > 0 && ev.exitCode === -1) {
-          abandonedStarts -= 1;
         }
         break;
       }
@@ -912,7 +911,8 @@ export const useMingle = create<MingleState>((set, get) => {
       terminalBus.reset();
       pendingInput = '';
       pendingResize = { cols, rows };
-      const ok = send({ type: 'terminal.start', projectId: project.id, sessionId: session?.id, cols, rows });
+      terminalStartId = `start-${Date.now()}-${++terminalStartSeq}`;
+      const ok = send({ type: 'terminal.start', projectId: project.id, sessionId: session?.id, cols, rows, requestId: terminalStartId });
       set({
         terminal: {
           status: ok ? 'starting' : 'lost', terminalId: null, exitCode: null, projectId: project.id, sessionId: session?.id ?? null,
@@ -923,7 +923,7 @@ export const useMingle = create<MingleState>((set, get) => {
     },
     stopTerminal() {
       const t = get().terminal;
-      if (t.status === 'starting') abandonedStarts += 1;
+      terminalStartId = null;
       if (t.terminalId) send({ type: 'terminal.stop', terminalId: t.terminalId });
       set({ terminal: { ...initialTerminal } });
     },

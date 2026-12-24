@@ -512,6 +512,22 @@ describe('long single-agent session hot paths', () => {
     stop();
     expect(chunks).toEqual(['ls\r\n']);
     expect(store.getState().terminal).toMatchObject({ status: 'exited', exitCode: 3 });
+
+    // Replies to a start that was restarted before it answered must not touch the newer one.
+    const boot = store.getState().boot!;
+    store.setState({ activeProjectId: 'p', boot: { ...boot, projects: [{ id: 'p', name: 'p' } as never] } });
+    store.getState().stopTerminal();
+    store.getState().startTerminal(80, 24);
+    store.getState().stopTerminal();
+    store.getState().startTerminal(80, 24);
+    const starts = (socket().sent as { type: string; requestId?: string }[]).filter((m) => m.type === 'terminal.start');
+    const [stale, current] = starts.map((m) => m.requestId);
+    emit({ type: 'terminal.error', message: 'old failure', requestId: stale });
+    emit({ type: 'terminal.ready', terminalId: 'old', requestId: stale });
+    expect(store.getState().terminal.status).toBe('starting');
+    expect(socket().sent).toContainEqual({ type: 'terminal.stop', terminalId: 'old' });
+    emit({ type: 'terminal.ready', terminalId: 'new', requestId: current });
+    expect(store.getState().terminal).toMatchObject({ status: 'running', terminalId: 'new' });
   });
 
   it('merges group snapshots from a refresh so unchanged conversations keep their references', async () => {
