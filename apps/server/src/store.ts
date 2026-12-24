@@ -229,6 +229,10 @@ export class Store {
     const contexts = new Map(this.all(`SELECT * FROM session_context_usage WHERE session_id IN (${VISIBLE_SESSIONS})`).map(row => [row.session_id as string, row]));
     return rows.map((row) => mapSessionWithContext(this.db, row, contexts.get(row.id as string) ?? null));
   }
+  /** Every session ever created in a project, archived ones included. */
+  countProjectSessions(projectId: string): number {
+    return Number((this.get('SELECT COUNT(*) AS n FROM sessions WHERE project_id = ?', projectId) as Row).n);
+  }
   insertDelegatedSubagent(input: DelegatedSubagent): DelegatedSubagent { this.run('INSERT INTO delegated_subagents(id,parent_session_id,child_session_id,name,provider,model,task,status,requested_by,started_at,ended_at,result_preview,error,result_delivered) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',input.id,input.parentSessionId,input.childSessionId,input.name,input.provider,input.model,input.task,input.status,input.requestedBy,input.startedAt,input.endedAt,input.resultPreview,input.error,Number(input.resultDelivered));this.touch();return input; }
   updateDelegatedSubagent(id:string,patch:Partial<Pick<DelegatedSubagent,'status'|'endedAt'|'resultPreview'|'error'|'resultDelivered'>>):DelegatedSubagent { const fields:Record<string,string>={status:'status',endedAt:'ended_at',resultPreview:'result_preview',error:'error',resultDelivered:'result_delivered'};for(const [key,value] of Object.entries(patch)){const col=fields[key];if(col)this.run(`UPDATE delegated_subagents SET ${col}=? WHERE id=?`,key==='resultDelivered'?Number(value):value as string|null,id);}this.touch();const result=this.getDelegatedSubagent(id);if(!result)throw new Error('Subagent not found');return result; }
   getDelegatedSubagent(id:string):DelegatedSubagent|undefined { const row=this.get('SELECT * FROM delegated_subagents WHERE id=?',id);return row?mapDelegated(row):undefined; }
