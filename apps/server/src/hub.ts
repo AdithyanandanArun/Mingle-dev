@@ -7,6 +7,9 @@ import type { Logger } from './types.ts';
 
 export const MAX_WS_CLIENTS = 64;
 export const MAX_WS_PAYLOAD = 256 * 1024;
+/** A client with this much unsent data gets no more broadcasts until it catches up. */
+export const MAX_WS_BUFFERED = 8 * 1024 * 1024;
+const RESYNC_CHECK_MS = 250;
 
 export type ClientMessageHandler = (socket: WebSocket, raw: string) => void;
 
@@ -15,7 +18,9 @@ export class Hub {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD });
   private readonly clients = new Set<WebSocket>();
   private readonly alive = new WeakSet<WebSocket>();
+  private readonly lagging = new Set<WebSocket>();
   private heartbeat: NodeJS.Timeout | null = null;
+  private resyncTimer: NodeJS.Timeout | null = null;
   private onMessage: ClientMessageHandler = () => undefined;
   private onClose: (socket: WebSocket) => void = () => undefined;
 
@@ -65,6 +70,7 @@ export class Hub {
       });
       ws.on('close', () => {
         this.clients.delete(ws);
+        this.lagging.delete(ws);
         this.onClose(ws);
       });
       ws.on('error', (error) => this.log('warn', 'WebSocket error', error));
@@ -78,7 +84,30 @@ export class Hub {
 
   broadcast(event: ServerEvent): void {
     const payload = JSON.stringify(event);
-    for (const socket of this.clients) if (socket.readyState === socket.OPEN) socket.send(payload);
+    for (const socket of this.clients) {
+      if (socket.readyState !== socket.OPEN) continue;
+      if (this.lagging.has(socket)) continue;
+      if (socket.bufferedAmount > MAX_WS_BUFFERED) this.markLagging(socket);
+      else socket.send(payload);
+    }
+  }
+
+  private markLagging(socket: WebSocket): void {
+    this.lagging.add(socket);
+    this.resyncTimer ??= setInterval(() => this.resync(), RESYNC_CHECK_MS);
+    this.resyncTimer.unref();
+  }
+
+  /** An unscoped state change makes a client that missed events reload everything. */
+  private resync(): void {
+    for (const socket of this.lagging) {
+      if (socket.readyState !== socket.OPEN) this.lagging.delete(socket);
+      else if (socket.bufferedAmount <= MAX_WS_BUFFERED / 2) {
+        this.lagging.delete(socket);
+        this.send(socket, { type: 'state.changed' });
+      }
+    }
+    if (!this.lagging.size && this.resyncTimer) { clearInterval(this.resyncTimer); this.resyncTimer = null; }
   }
 
   /** `scope` narrows what changed to specific sessions; without it clients must treat everything as changed. */
@@ -88,6 +117,7 @@ export class Hub {
 
   async close(): Promise<void> {
     if (this.heartbeat) clearInterval(this.heartbeat);
+    if (this.resyncTimer) clearInterval(this.resyncTimer);
     for (const socket of this.clients) socket.close(1001, 'server shutting down');
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => { for (const s of this.clients) s.terminate(); resolve(); }, 1000);
