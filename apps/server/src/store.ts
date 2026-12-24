@@ -1017,7 +1017,8 @@ export class Store {
       projects: n('SELECT COUNT(*) AS n FROM projects WHERE archived_at IS NULL'),
       sessions: n(`SELECT COUNT(*) AS n FROM sessions WHERE id IN (${VISIBLE_SESSIONS})`),
       tasks: n(`SELECT COUNT(*) AS n FROM tasks WHERE project_id IN (${VISIBLE_PROJECTS})`),
-      events: n('SELECT COUNT(*) AS n FROM events'),
+      // Events are append-only (enforced by triggers), so the newest id is the total without a scan.
+      events: n('SELECT COALESCE(MAX(id), 0) AS n FROM events'),
       pendingApprovals: n(`SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND session_id IN (${VISIBLE_SESSIONS})`),
     };
   }
