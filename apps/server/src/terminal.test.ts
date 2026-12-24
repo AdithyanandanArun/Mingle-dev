@@ -65,6 +65,16 @@ describe('PTY terminals', () => {
     intruder.ws.close();
   });
 
+  it('echoes the start request id on ready and error replies', async () => {
+    const t = await boot();
+    const c = await connect(t);
+    c.send({ type: 'terminal.start', projectId: 'nope', cols: 80, rows: 24, requestId: 'start-1' });
+    c.send({ type: 'terminal.start', projectId: EXAMPLE_PROJECT_ID, cols: 80, rows: 24, requestId: 'start-2' });
+    expect((await c.next((f) => f.type === 'terminal.error')).requestId).toBe('start-1');
+    expect((await c.next((f) => f.type === 'terminal.ready')).requestId).toBe('start-2');
+    c.ws.close();
+  });
+
   it('validates start requests: unknown projects, bad sizes and mismatched sessions', async () => {
     const t = await boot();
     const c = await connect(t);

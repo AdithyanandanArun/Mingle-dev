@@ -14,7 +14,7 @@ export const MAX_INPUT_BYTES = 64 * 1024;
 
 const size = { cols: z.number().int().min(MIN_COLS).max(MAX_COLS), rows: z.number().int().min(MIN_ROWS).max(MAX_ROWS) };
 const ClientEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('terminal.start'), projectId: z.string().min(1).max(100), sessionId: z.string().min(1).max(100).optional(), ...size }),
+  z.object({ type: z.literal('terminal.start'), projectId: z.string().min(1).max(100), sessionId: z.string().min(1).max(100).optional(), requestId: z.string().min(1).max(64).optional(), ...size }),
   z.object({ type: z.literal('terminal.input'), terminalId: z.string().min(1).max(100), data: z.string().max(MAX_INPUT_BYTES) }),
   z.object({ type: z.literal('terminal.resize'), terminalId: z.string().min(1).max(100), ...size }),
   z.object({ type: z.literal('terminal.stop'), terminalId: z.string().min(1).max(100) }),
@@ -137,23 +137,23 @@ export class TerminalManager {
     return terminal && terminal.owner === socket ? terminal : undefined;
   }
 
-  private fail(socket: WebSocket, message: string): void {
-    this.hub.send(socket, { type: 'terminal.error', message });
+  private fail(socket: WebSocket, message: string, requestId?: string): void {
+    this.hub.send(socket, { type: 'terminal.error', message, ...(requestId ? { requestId } : {}) });
   }
 
   private async start(socket: WebSocket, request: Extract<ClientEvent, { type: 'terminal.start' }>): Promise<void> {
     const mine = [...this.terminals.values()].filter((t) => t.owner === socket && !t.exited).length;
-    if (mine + (this.pending.get(socket) ?? 0) >= MAX_TERMINALS_PER_SOCKET || this.terminals.size + this.pendingTotal >= MAX_TERMINALS_TOTAL) return this.fail(socket, 'Too many open terminals');
+    if (mine + (this.pending.get(socket) ?? 0) >= MAX_TERMINALS_PER_SOCKET || this.terminals.size + this.pendingTotal >= MAX_TERMINALS_TOTAL) return this.fail(socket, 'Too many open terminals', request.requestId);
     const project = this.store.getProject(request.projectId);
-    if (!project) return this.fail(socket, 'Unknown project');
+    if (!project) return this.fail(socket, 'Unknown project', request.requestId);
     let cwd = project.path;
     if (request.sessionId) {
-      if (this.stoppingSessions.has(request.sessionId)) return this.fail(socket, 'This session is being removed');
+      if (this.stoppingSessions.has(request.sessionId)) return this.fail(socket, 'This session is being removed', request.requestId);
       const session = this.store.getSession(request.sessionId);
-      if (!session || session.projectId !== project.id) return this.fail(socket, 'Unknown session for this project');
+      if (!session || session.projectId !== project.id) return this.fail(socket, 'Unknown session for this project', request.requestId);
       cwd = session.worktreePath;
     }
-    if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return this.fail(socket, 'Working directory does not exist');
+    if (!existsSync(cwd) || !statSync(cwd).isDirectory()) return this.fail(socket, 'Working directory does not exist', request.requestId);
     const id = newId('trm');
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) if (value !== undefined && !key.startsWith('MINGLE_') && !key.startsWith('RELAY_')) env[key] = value;
@@ -169,7 +169,7 @@ export class TerminalManager {
       pty = await this.spawner(this.shell, process.platform === 'win32' ? [] : ['-i'], { cwd, cols: request.cols, rows: request.rows, env });
     } catch (error) {
       this.log('error', 'Failed to start PTY', error);
-      return this.fail(socket, `Could not start a terminal: ${errorMessage(error)}`);
+      return this.fail(socket, `Could not start a terminal: ${errorMessage(error)}`, request.requestId);
     } finally {
       const remaining = (this.pending.get(socket) ?? 1) - 1;
       if (remaining > 0) this.pending.set(socket, remaining);
@@ -183,7 +183,7 @@ export class TerminalManager {
     const terminal: Terminal = { id, projectId: project.id, sessionId: request.sessionId, owner: socket, pty, exited: false, backpressure: null };
     if (socket.readyState !== socket.OPEN || (request.sessionId && this.stoppingSessions.has(request.sessionId))) {
       try { pty.kill(); } catch { /* already gone */ }
-      if (socket.readyState === socket.OPEN) this.fail(socket, 'This session is being removed');
+      if (socket.readyState === socket.OPEN) this.fail(socket, 'This session is being removed', request.requestId);
       return;
     }
     this.terminals.set(id, terminal);
@@ -206,7 +206,7 @@ export class TerminalManager {
       this.terminals.delete(id);
       this.hub.send(socket, { type: 'terminal.exit', terminalId: id, exitCode });
     });
-    this.hub.send(socket, { type: 'terminal.ready', terminalId: id });
+    this.hub.send(socket, { type: 'terminal.ready', terminalId: id, ...(request.requestId ? { requestId: request.requestId } : {}) });
   }
 
   private kill(terminal: Terminal): void {
