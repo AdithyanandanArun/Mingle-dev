@@ -233,12 +233,12 @@ export type ServerEvent =
   | { type: 'browser.opened'; sessionId: string; tabId: string }
   | { type: 'browser.changed'; sessionId?: string }
   | { type: 'session.delta'; sessionId: string; messageId: string; delta: string; offset?: number }
-  | { type: 'terminal.ready'; terminalId: string }
-  | { type: 'terminal.error'; message: string }
+  | { type: 'terminal.ready'; terminalId: string; requestId?: string }
+  | { type: 'terminal.error'; message: string; requestId?: string }
   | { type: 'terminal.output'; terminalId: string; data: string }
   | { type: 'terminal.exit'; terminalId: string; exitCode: number };
 export type ClientEvent =
-  | { type: 'terminal.start'; projectId: string; sessionId?: string; cols: number; rows: number }
+  | { type: 'terminal.start'; projectId: string; sessionId?: string; cols: number; rows: number; requestId?: string }
   | { type: 'terminal.input'; terminalId: string; data: string }
   | { type: 'terminal.resize'; terminalId: string; cols: number; rows: number }
   | { type: 'terminal.stop'; terminalId: string };
