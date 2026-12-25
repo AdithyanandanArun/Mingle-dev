@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useDraftPersistence } from '../../lib/useDraftPersistence';
 import { ArrowUp, AtSign, Loader2, X } from 'lucide-react';
 import { TeamAgentStateSchema, type Session, type TeamChatAgent, type TeamChatGroupView, type TeamChatMessage, type TeamSessionRef, type TeamStructureMember, type TeamStructureSnapshot } from '@mingle/contracts';
 import { useMingle } from '../../store/store';
@@ -179,6 +180,7 @@ function TeamSessionComposer({ projectId, sessionId, agents, structure, groupVie
   onMessage: (message: TeamChatMessage) => void; onSent: () => Promise<unknown>;
 }) {
   const draft = useMingle((state) => state.drafts[sessionId] ?? '');
+  useDraftPersistence(sessionId);
   const connection = useMingle((state) => state.connection);
   const input = useRef<HTMLTextAreaElement>(null);
   const pickerButton = useRef<HTMLButtonElement>(null);
