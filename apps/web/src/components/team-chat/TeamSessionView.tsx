@@ -242,10 +242,13 @@ function TeamSessionComposer({ projectId, sessionId, agents, structure, groupVie
     const body = draft.trim();
     if (!body || sending || connection !== 'online' || !recipientIds.length) return;
     setSending(true); setError(null);
+    const submittedPicked = picked;
     try {
       const sent = await api.sendTeamChatMessage(projectId, { body, mentions: mentionedIds });
       onMessage(sent);
-      setDraft(''); setPicked([]); setCaret(0);
+      // Text and recipients changed while this message was in flight belong to the next one.
+      if (useMingle.getState().drafts[sessionId] === draft) { setDraft(''); setCaret(0); }
+      setPicked((current) => (current === submittedPicked ? [] : current));
       try { await onSent(); } catch { /* accepted sends remain cleared if the mirror refresh is delayed */ }
       input.current?.focus();
     } catch (cause) { setError(errorMessage(cause)); }
