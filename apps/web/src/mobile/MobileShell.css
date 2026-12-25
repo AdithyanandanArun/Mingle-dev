@@ -31,7 +31,7 @@
   .mobile-connection.is-offline i { background: var(--err); }
   .mobile-connection.is-connecting i { background: var(--warn); }
   .mobile-search { display: flex; align-items: center; gap: 9px; min-height: 44px; flex: none; padding: 0 11px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg-panel); color: var(--fg-3); }
-  .mobile-search input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fg-0); font: inherit; font-size: var(--text-sm); }
+  .mobile-search input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fg-0); font: inherit; font-size: max(16px, var(--text-sm)); } /* iOS zooms into inputs under 16px. */
   .mobile-search input::placeholder { color: var(--fg-3); }
   .mobile-search button { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--fg-2); }
   .mobile-session-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 16px; scrollbar-width: thin; }
