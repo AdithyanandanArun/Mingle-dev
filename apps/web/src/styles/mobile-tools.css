@@ -25,8 +25,8 @@
   .workspace.mobile-tool-mode { position: relative; }
   .workspace.mobile-tool-mode .workspace__center { min-height: 0; }
   .workspace.mobile-tool-mode.has-context > .workspace__center { visibility: hidden; }
-  .context.is-open { position: fixed; inset: 0; z-index: 80; width: 100vw; height: 100dvh; transform: none; opacity: 1; box-shadow: none; }
-  .context__content { width: 100%; min-width: 0; height: 100dvh; border: 0; }
+  .context.is-open { position: fixed; inset: 0; z-index: 80; width: 100vw; height: 100dvh; transform: none; opacity: 1; box-shadow: none; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .context__content { width: 100%; min-width: 0; height: 100%; border: 0; }
   .context__heading { min-height: 48px; padding: 8px 14px; font-size: 14px; }
   .context__close { width: 44px; height: 44px; }
   .context__tabs { gap: 4px; overflow-x: auto; padding: 5px 10px 9px; scrollbar-width: none; }
@@ -44,7 +44,7 @@
   .browser-float-controls { top: 10px; right: 10px; }
   .browser-float-controls__toggle, .browser-float-controls__bubble button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .browser-bar > button, .browser-tabs__new, .browser-tab__close { min-width: 44px; min-height: 44px; }
-  .workspace__term { position: fixed; inset: 0; z-index: 81; width: 100vw; height: 100dvh !important; min-height: 0; border: 0; }
+  .workspace__term { position: fixed; inset: 0; z-index: 81; width: 100vw; height: 100dvh !important; min-height: 0; border: 0; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .term { flex: 1; min-height: 0; }
   .term__bar { flex-wrap: wrap; gap: 3px; padding: 6px 8px; }
   .term__bar > button { min-width: 44px; min-height: 44px; }
