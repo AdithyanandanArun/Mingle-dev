@@ -16,6 +16,7 @@ import type { StatusBarState } from '../status-bar/deriveStatusBarState';
 import { Popover } from '../git/Popover';
 import { UsagePanel } from '../UsagePanel';
 import { AgentIdentity } from './AgentIdentity';
+import { useDraftPersistence } from '../../lib/useDraftPersistence';
 import { AttachmentDrafts, AttachmentTray, useAttachmentDraft } from '../AttachmentDrafts';
 import { usePresence } from '../../lib/motion';
 import {
@@ -49,6 +50,7 @@ interface Suggestion { key: string; token: string; description: string; group: s
 /** The group conversation's composer: it resolves recipients itself and sends one message to the group endpoint. */
 export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, progressState, footer }: { snapshot: GroupSnapshot; anchor: Session; onOpenMembers: () => void; pendingInput?: ReactNode; progressState?: StatusBarState | null; footer?: ReactNode }) {
   const draft = useMingle((s) => s.drafts[anchor.id] ?? '');
+  useDraftPersistence(anchor.id);
   const contextRefs = useMingle((s) => s.contextDrafts[anchor.id] ?? EMPTY_CONTEXT_REFS);
   const connection = useMingle((s) => s.connection);
   const providers = useMingle((s) => s.boot?.providers);
