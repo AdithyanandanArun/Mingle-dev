@@ -404,12 +404,14 @@ export function GroupComposer({ snapshot, anchor, onOpenMembers, pendingInput, p
     setError(null);
     try {
       const submittedContextRefs = contextRefs;
+      const submittedPicked = picked;
       const updated = await api.sendGroupMessage(snapshot.group.id, { content, intent: planningMode ? 'plan' : 'normal', ...(targets.length ? { recipients: ids } : {}), ...(attachments.length ? { attachmentIds: attachments.map((item) => item.id) } : {}), ...(submittedContextRefs.length ? { contextRefs: submittedContextRefs } : {}), ...(invocation ? { invocation } : {}), clientMessageId });
       const store = useMingle.getState();
       store.applyGroup(updated);
       if (store.drafts[anchor.id] === draft) setDraft('');
       if (store.contextDrafts[anchor.id] === submittedContextRefs) store.setContextDraft(anchor.id, []);
-      setPicked([]);
+      // Recipients chosen while this message was in flight belong to the next one.
+      setPicked((current) => (current === submittedPicked ? [] : current));
       attachmentDraft.sent(attachments.map((item) => item.id));
       pendingId.current = null;
       await store.refreshNow();
