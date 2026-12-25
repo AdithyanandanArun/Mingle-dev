@@ -45,21 +45,45 @@ function treeTotals(node: Tree): { files: number; additions: number | null; dele
 
 const count = (value: number | null) => value === null ? '—' : value.toLocaleString();
 
+// A dense patch is tens of thousands of DOM nodes, so rows are only mounted as the reader asks for them.
+const LINES_PER_FILE = 200;
+const LINES_ON_OPEN = 1_500;
+const LINES_PER_STEP = 1_000;
+
+/** How many rows each file shows at first: a share for each until the whole view's budget is spent. */
+export function initialDiffLimits(lineCounts: number[]): number[] {
+  let budget = LINES_ON_OPEN;
+  return lineCounts.map((lines) => {
+    const limit = Math.min(lines, LINES_PER_FILE, budget);
+    budget -= limit;
+    return limit;
+  });
+}
+
+function DiffLines({ path, lines, initialLimit }: { path: string; lines: ReturnType<typeof parseDiff>[number]['lines']; initialLimit: number }) {
+  const [limit, setLimit] = useState(initialLimit);
+  const hidden = lines.length - limit;
+  return <>
+    {limit > 0 ? <div className="run-diff-lines" role="table" aria-label={`Saved diff for ${path}`}>
+      {lines.slice(0, limit).map((line, index) => <div key={index} role="row" className={`run-diff-line run-diff-line--${line.kind}`}>
+        <span aria-hidden="true">{line.oldNo ?? ''}</span><span aria-hidden="true">{line.newNo ?? ''}</span><span aria-hidden="true">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}</span><code>{line.text || ' '}</code>
+      </div>)}
+    </div> : null}
+    {hidden > 0 ? <p className="run-diff__note"><button type="button" className="link-btn" onClick={() => setLimit(limit + LINES_PER_STEP)}>{limit ? 'Show more lines' : 'Show diff'} ({hidden.toLocaleString()} hidden)</button></p> : null}
+  </>;
+}
+
 function DiffView({ data }: { data: RunChangesData }) {
   const files = useMemo(() => parseDiff(data.diff), [data.diff]);
+  const rows = data.summary.files.map((file) => ({ file, patch: files.find(candidate => candidate.path === file.path) }));
+  const limits = initialDiffLimits(rows.map(({ file, patch }) => (file.binary || patch?.binary ? 0 : patch?.lines.length ?? 0)));
   return <div className="run-diff__content">
-    {data.summary.files.map(file => {
-      const patch = files.find(candidate => candidate.path === file.path);
-      return <section className="run-diff-file" key={file.path}>
-        <header><span className={`run-diff-file__status run-diff-file__status--${file.status.toLowerCase()}`}>{file.status}</span><code title={file.path}>{file.path}</code><span><b className="add">+{count(file.additions)}</b> <b className="del">−{count(file.deletions)}</b></span></header>
-        {file.binary || patch?.binary ? <p className="run-diff__note">Binary file changed. Line counts are unavailable.</p> : patch?.lines.length ? <div className="run-diff-lines" role="table" aria-label={`Saved diff for ${file.path}`}>
-          {patch.lines.slice(0, 1500).map((line, index) => <div key={index} role="row" className={`run-diff-line run-diff-line--${line.kind}`}>
-            <span aria-hidden="true">{line.oldNo ?? ''}</span><span aria-hidden="true">{line.newNo ?? ''}</span><span aria-hidden="true">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}</span><code>{line.text || ' '}</code>
-          </div>)}
-          {patch.lines.length > 1500 ? <p className="run-diff__note">Showing the first 1,500 lines for this file.</p> : null}
-        </div> : <p className="run-diff__note">Textual diff is unavailable for this file.</p>}
-      </section>;
-    })}
+    {rows.map(({ file, patch }, index) => <section className="run-diff-file" key={file.path}>
+      <header><span className={`run-diff-file__status run-diff-file__status--${file.status.toLowerCase()}`}>{file.status}</span><code title={file.path}>{file.path}</code><span><b className="add">+{count(file.additions)}</b> <b className="del">−{count(file.deletions)}</b></span></header>
+      {file.binary || patch?.binary ? <p className="run-diff__note">Binary file changed. Line counts are unavailable.</p>
+        : patch?.lines.length ? <DiffLines path={file.path} lines={patch.lines} initialLimit={limits[index]!} />
+          : <p className="run-diff__note">Textual diff is unavailable for this file.</p>}
+    </section>)}
     {data.diffTruncated ? <p className="run-diff__note run-diff__note--warning">The saved patch was truncated. Some diff content is not shown.</p> : null}
     {data.summary.truncated ? <p className="run-diff__note run-diff__note--warning">The saved file list is truncated. Some changed files are not shown.</p> : null}
     {data.summary.notices.map((notice, index) => <p key={index} className="run-diff__note">{notice}</p>)}
