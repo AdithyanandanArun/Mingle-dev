@@ -295,7 +295,11 @@ export function App() {
     <TeamStructureProvider projectId={activeProjectId}>
     <div className={cx('app', `view-${view}`, view === 'workspace' && (mobileScreen === 'conversation' || mobileToolOpen ? 'mobile-screen-conversation' : 'mobile-screen-home'))}>
       <div className="onboarding-background" inert={onboardingVisible} aria-hidden={onboardingVisible || undefined}>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip" href="#main" onClick={(event) => {
+        // The phone home screen hides #main, so the link has to target what is actually on screen.
+        const home = document.querySelector<HTMLElement>('.mobile-home');
+        if (home && home.offsetParent !== null) { event.preventDefault(); home.focus(); }
+      }}>Skip to content</a>
       <MobileShell screen={mobileScreen} onScreenChange={setMobileScreen} />
       <Sidebar />
       <button type="button" className={cx('sidebar-scrim', sidebarOpen && 'is-open')} aria-label="Close sidebar" aria-hidden={!sidebarOpen} inert={!sidebarOpen} tabIndex={-1} onClick={() => useMingle.getState().setSidebarOpen(false)} />

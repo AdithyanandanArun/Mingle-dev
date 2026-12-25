@@ -84,7 +84,7 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
   };
 
   return <>
-    <section className="mobile-home" aria-label="Sessions">
+    <section className="mobile-home" aria-label="Sessions" tabIndex={-1}>
       <header className="mobile-home__top">
         <img src="/mingle.svg" width="22" height="22" alt="" aria-hidden="true" />
         <Menu width={300} trigger={(props) => <button type="button" className="mobile-project" {...props} aria-label={`Project: ${project?.name ?? 'Choose a project'}`}>
