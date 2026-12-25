@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowUp, FilePlus2, History, Plus, SlidersHorizontal, Square } from 'lucide-react';
 import type { AttachmentRef, ProviderModel, Session, WorkflowLimits } from '@mingle/contracts';
 import { useMingle } from '../store/store';
@@ -23,7 +23,8 @@ import { PendingQuestions } from './composer/PendingQuestions';
 import { SessionProgress } from './session-workflow/SessionProgress';
 import type { StatusBarState } from './status-bar/deriveStatusBarState';
 import { memoryApi } from './project-memory/memory-api';
-import { clearDraftIfMatches, loadDraft, saveDraft } from '../lib/conversationPersistence';
+import { clearDraftIfMatches } from '../lib/conversationPersistence';
+import { useDraftPersistence } from '../lib/useDraftPersistence';
 import { QueuedMessages } from './composer/QueuedMessages';
 import { promptHistoryIndexForKey, submittedPromptHistory } from './composer/promptHistory';
 import {
@@ -41,32 +42,7 @@ const EMPTY_MESSAGES: import('@mingle/contracts').Message[] = [];
 
 export function Composer({ session, progressState, helperCount = 0 }: { session: Session; progressState?: StatusBarState | null; helperCount?: number }) {
   const draft = useMingle((s) => s.drafts[session.id] ?? '');
-  const draftHydrated = useRef(new Set<string>());
-  useLayoutEffect(() => {
-    if (draftHydrated.current.has(session.id)) return;
-    draftHydrated.current.add(session.id);
-    if (!useMingle.getState().drafts[session.id]) {
-      try {
-        const saved = loadDraft(session.id);
-        if (saved) useMingle.getState().setDraft(session.id, saved);
-      } catch { /* Private browser storage may be disabled or full. */ }
-    }
-  }, [session.id]);
-  useEffect(() => {
-    if (!draftHydrated.current.has(session.id)) return;
-    const timer = window.setTimeout(() => {
-      try { saveDraft(session.id, draft); } catch { /* Drafts remain available in memory if browser storage fails. */ }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [session.id, draft]);
-  useEffect(() => {
-    const flush = () => {
-      const current = useMingle.getState().drafts[session.id] ?? '';
-      try { saveDraft(session.id, current); } catch { /* Best effort lifecycle flush. */ }
-    };
-    window.addEventListener('pagehide', flush);
-    return () => { window.removeEventListener('pagehide', flush); flush(); };
-  }, [session.id]);
+  useDraftPersistence(session.id);
   const contextRefs = useMingle((s) => s.contextDrafts[session.id] ?? EMPTY_CONTEXT_REFS);
   const connection = useMingle((s) => s.connection);
   const provider = useMingle((s) => s.boot?.providers.find((p) => p.id === session.provider));
