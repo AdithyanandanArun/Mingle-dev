@@ -298,7 +298,8 @@ export function App() {
       <a className="skip" href="#main" onClick={(event) => {
         // The phone home screen hides #main, so the link has to target what is actually on screen.
         const home = document.querySelector<HTMLElement>('.mobile-home');
-        if (home && home.offsetParent !== null) { event.preventDefault(); home.focus(); }
+        // offsetParent is null for fixed elements, so ask whether it has a box.
+        if (home && home.getClientRects().length) { event.preventDefault(); home.focus(); }
       }}>Skip to content</a>
       <MobileShell screen={mobileScreen} onScreenChange={setMobileScreen} />
       <Sidebar />
