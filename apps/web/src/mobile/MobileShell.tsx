@@ -22,6 +22,29 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
   const [moreOpen, setMoreOpen] = useState(false);
   const [actionSession, setActionSession] = useState<Session | null>(null);
   const pushedMobileEntry = useRef(false);
+  const sheetOpen = moreOpen || Boolean(actionSession);
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const sheet = document.querySelector<HTMLElement>('.mobile-more');
+    sheet?.querySelector<HTMLElement>('button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setMoreOpen(false); setActionSession(null); return; }
+      if (event.key !== 'Tab' || !sheet) return;
+      const items = [...sheet.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+      const edge = event.shiftKey ? items[0] : items.at(-1);
+      if (document.activeElement === edge || !sheet.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? items.at(-1) : items[0])?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      // Leave focus alone when the choice moved it elsewhere, for example into a dialog.
+      if (opener?.isConnected && (document.activeElement === document.body || sheet?.contains(document.activeElement))) opener.focus();
+    };
+  }, [sheetOpen]);
   const now = useNow();
   useEffect(() => {
     if (screen !== 'conversation' || view !== 'workspace' || !window.matchMedia('(max-width: 640px)').matches) return;
@@ -143,7 +166,7 @@ export function MobileShell({ screen, onScreenChange }: { screen: MobileScreen; 
       <button type="button" className={cx(moreOpen && 'is-active')} aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}><MoreHorizontal size={19} /><span>More</span></button>
     </nav>
 
-    {moreOpen ? <><button type="button" className="mobile-more-scrim" aria-label="Close More menu" onClick={() => setMoreOpen(false)} /><section className="mobile-more" aria-label="More workspace destinations">
+    {moreOpen ? <><button type="button" className="mobile-more-scrim" aria-label="Close More menu" onClick={() => setMoreOpen(false)} /><section className="mobile-more" role="dialog" aria-modal="true" aria-label="More workspace destinations">
       <div className="mobile-more__handle" />
       <div className="mobile-more__title"><strong>More</strong><button type="button" className="mobile-icon-button" aria-label="Close" onClick={() => setMoreOpen(false)}><X size={17} /></button></div>
       <button type="button" onClick={() => { useMingle.getState().setView('map'); setMoreOpen(false); }}><Waypoints size={17} /><span><strong>Agent map</strong><small>View active agents</small></span></button>
